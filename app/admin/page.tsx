@@ -501,6 +501,10 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     try {
       const p = jalaliParts(new Date());
+      // جلسه ۶۴ — قانون جدید eslint-plugin-react-hooks، setState همگام در effect
+      // را نشانه می‌گیرد؛ اینجا عمداً لازم است (الگوی جلسه ۳۸: خواندن «امروز»
+      // فقط سمت کلاینت تا prerender به تاریخ نیفتد) — پس بی‌خطر است
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setNowYM({ y: p.year, m: p.month });
     } catch {
       // بی‌خطر — نمودار بدون ماه جاری خالی می‌ماند

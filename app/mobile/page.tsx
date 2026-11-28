@@ -389,10 +389,9 @@ function AdminMobileHome() {
   const [deposits, setDeposits] = useState<BankDeposit[]>([]);
   /** مربع لمس‌شده — جزئیاتش در کارت زیر شبکه مربع‌ها دیده می‌شود */
   const [openTile, setOpenTile] = useState<"deposits" | "loans" | "members" | null>(null);
-  /** جلسه ۵۹ — پنل تراکنش‌های متفرقهٔ مربع «تراکنش متفرقه»؛ جلسه ۶۲: پیش‌فرض
-   *  باز است تا تراکنش‌های متفرقه روی خودِ خانهٔ مدیر دیده شوند — مربع فقط
-   *  جمع/باز می‌کند و دکمهٔ برگشت گوشی آن را می‌بندد */
-  const [miscOpen, setMiscOpen] = useState(true);
+  /** جلسه ۵۹ — پنل تراکنش‌های متفرقه (مربع «تراکنش متفرقه»)؛ جلسه ۶۴: به
+   *  درخواست کاربر پیش‌فرض بسته است — مثل بقیهٔ مربع‌ها با لمسِ مربع باز می‌شود */
+  const [miscOpen, setMiscOpen] = useState(false);
 
   /** جلسه ۵۴/۵۹ — دکمهٔ برگشت گوشی کارت جزئیات مربع یا پنل متفرقه را می‌بندد */
   useBackHandler(() => {
