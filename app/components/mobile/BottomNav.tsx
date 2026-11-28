@@ -13,11 +13,12 @@ export type MobileTab = "home" | "transactions" | "services" | "more";
 
 type NavItem = { key: MobileTab; label: string; icon: ClayIconName };
 
-/** نوار پایین عضو — جلسه ۶۶: خدمات اول، بعد خانه، بعد گزارش، بعد بیشتر */
+/** نوار پایین عضو — جلسه ۶۶: خدمات اول، بعد خانه، بعد گزارش؛ جلسه ۶۷: برچسب
+ *  «گزارش‌ها» دقیقاً طبق عکس طراحی کاربر */
 const NAV_MEMBER: NavItem[] = [
   { key: "services", label: "خدمات", icon: "grid" },
   { key: "home", label: "خانه", icon: "home" },
-  { key: "transactions", label: "گزارش", icon: "chart" },
+  { key: "transactions", label: "گزارش‌ها", icon: "chart" },
   { key: "more", label: "بیشتر", icon: "more" },
 ];
 
@@ -35,22 +36,19 @@ type BottomNavProps = {
   isAdmin?: boolean;
 };
 
-/** نوار ناوبری پایین ثابت — جلسه ۳۶: فوتر سفید به درخواست کاربر (جلوهٔ زیباتر)
- *  با قرص فعال تینت برند، آیکون فعال رنگی و آیکون/برچسب غیرفعال خاکستری؛
- *  نوار باریک برند بالای نوار حفظ شد تا هویت برند بماند (جلسه ۳۷: آبی آسمانی).
- *  جلسه ۶۰ — آیتم فعال = مربع گرد گرادیان آبی با گلیف سفید + برچسب آبی پررنگ.
- *  جلسه ۶۶ — عضو ۴ آیتم (خدمات/خانه/گزارش/بیشتر)، مدیر ۳ آیتم قبلی. */
+/** نوار ناوبری پایین ثابت — جلسه ۶۰: آیتم فعال = مربع گرد گرادیان آبی با گلیف سفید.
+ *  جلسه ۶۷ (به درخواست کاربر — دقیقاً مطابق عکس طراحی): نوار شناور گردگوشه با
+ *  فاصله از لبه‌ها (بدون نوار باریک برند بالای آن) و آیتم فعال = دایرهٔ کامل
+ *  گرادیان آبی؛ ساختار آیتم‌ها (عضو ۴ / مدیر ۳) دست‌نخورده. */
 export default function BottomNav({ active, onChange, isAdmin = false }: BottomNavProps) {
   const items = isAdmin ? NAV_ADMIN : NAV_MEMBER;
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200/80 bg-white shadow-[0_-10px_30px_-15px_rgba(15,23,42,0.25)] dark:border-zinc-800 dark:bg-zinc-950"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="fixed inset-x-3 z-40 rounded-[1.75rem] border border-zinc-200/70 bg-white/95 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.40)] backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95"
+      style={{ bottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
       aria-label="ناوبری اصلی"
     >
-      {/* نوار باریک برند آبی آسمانی — هماهنگ با لوگو و هدر (جلسه ۳۷) */}
-      <div aria-hidden className="h-[2px] w-full bg-gradient-to-l from-sky-200 via-sky-300 to-primary-500" />
-      <div className="mx-auto flex max-w-md items-stretch justify-around gap-1 px-2 py-1.5">
+      <div className="mx-auto flex max-w-md items-stretch justify-around gap-1 px-2 py-2">
         {items.map((item) => {
           const isActive = active === item.key;
           return (
@@ -67,7 +65,7 @@ export default function BottomNav({ active, onChange, isAdmin = false }: BottomN
                 <>
                   <span
                     aria-hidden
-                    className="grid size-10 place-items-center rounded-2xl bg-gradient-to-tl from-primary-700 to-primary-500 shadow-md shadow-primary-600/40"
+                    className="grid size-10 place-items-center rounded-full bg-gradient-to-tl from-primary-700 to-primary-500 shadow-md shadow-primary-600/40"
                   >
                     <ClayIcon name={item.icon} size={22} ghost ghostColor="#fff" />
                   </span>

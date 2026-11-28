@@ -198,12 +198,13 @@ export default function MemberBell() {
         {/* جلسه ۴۰: زنگوله طلایی و متمایز (به درخواست کاربر) — در هر دو واریانت
             هدر تیرهٔ پوسته موبایل و هدر روشن /dashboard */}
         <ClayIcon name="bell" size={30} tone={GOLD_TONE} />
+        {/* جلسه ۶۷: نشان قرمز به گوشهٔ بالا-راست زنگوله منتقل شد (طبق عکس طراحی کاربر) */}
         {count > 0 && (
           <>
-            <span className="absolute -left-1 -top-1 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+            <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
               {count.toLocaleString("fa-IR")}
             </span>
-            <span className="absolute -left-1 -top-1 size-2.5 animate-pulse rounded-full bg-red-500" />
+            <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-red-500" />
           </>
         )}
       </button>

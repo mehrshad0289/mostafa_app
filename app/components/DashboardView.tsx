@@ -8,7 +8,6 @@ import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
-import LiveClock from "@/app/components/mobile/LiveClock";
 // جلسه ۵۴: گارد دکمهٔ برگشت گوشی — مودال‌ها/تب‌های این داشبورد هم لایه حساب می‌شوند
 import { useBackGuardRoot, useBackHandler } from "@/app/components/mobile/backGuard";
 // جلسه ۵۲: راهنما دیگر در خانه رندر نمی‌شود؛ مربع «راهنما» در خدمات است.
@@ -578,16 +577,15 @@ export default function DashboardView({
         .reduce((s, d) => s + (Number(d.amount) || 0), 0),
     [deposits],
   );
-  /** جمع اقساط پرداخت‌نشدهٔ وام‌های در جریان — «مانده اقساط» کارت آماری خانه */
-  const installmentsRemaining = useMemo(
-    () =>
-      installmentRows
-        .filter((r) => !r.paid && r.loanStatus === "active")
-        .reduce((s, r) => s + r.amount, 0),
-    [installmentRows],
+  /** جلسه ۶۷ — کارت‌های «مبلغ وام» و «وام شما» خانهٔ یوزر طبق عکس طراحی کاربر:
+   *  مبلغ وام = جمع اصل وام‌های در جریان عضو، وام شما = تعداد آن‌ها («۱ فقره»).
+   *  کارت‌های «مانده اقساط» و «متفرقه»ٔ جلسه ۶۰ با این بازطراحی حذف شدند —
+   *  مانده اقساط در بخش تسهیلات و خالص متفرقه در بخش متفرقه دیده می‌شود */
+  const activeLoans = useMemo(() => loans.filter((l) => l.status === "active"), [loans]);
+  const loansTotal = useMemo(
+    () => activeLoans.reduce((s, l) => s + (Number(l.principal) || 0), 0),
+    [activeLoans],
   );
-  /** خالص متفرقه برای کارت آماری خانه (واریز − برداشت) */
-  const miscNet = miscSummary.inSum - miscSummary.outSum;
   /** آخرین فعالیت‌های عضو — ۴ تراکنش آخر با تاریخ شمسی و فلش سبز/قرمز */
   const recentActivity = useMemo(
     () =>
@@ -1019,66 +1017,95 @@ export default function DashboardView({
         )}
         {tab === "tiles" && (
           <section className="space-y-4">
-            {/* جلسه ۶۶ — بازطراحی خانهٔ یوزر به درخواست کاربر:
-                ناحیهٔ بالا با گرادیان برند؛ «فقط در دایره‌ی بالا سمت راست آرم
-                فم بانک» — لوگو داخل دایره در سمت راست (اولین فرزند RTL) و
-                زنگولهٔ اعلان‌ها سمت چپ؛ آدمک/نوار بالایی قبلی پوسته کامل حذف
-                شده (جلسه ۶۶) و ساعت زنده هم زیر خوش‌آمد می‌نشیند */}
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-primary-700 via-primary-600 to-primary-500 px-4 py-4 text-white shadow-lg shadow-primary-800/25">
-              <div aria-hidden className="pointer-events-none absolute -top-10 left-2 size-36 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.30), transparent)" }} />
-              <div aria-hidden className="pointer-events-none absolute -bottom-14 right-6 size-36 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.25), transparent)" }} />
-              <div aria-hidden className="pointer-events-none absolute -top-6 right-1/3 size-24 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(186,230,253,0.18), transparent)" }} />
-              <div className="relative flex items-center gap-3">
-                <HouseLogo size={54} shape="circle" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-bold leading-6 drop-shadow-sm">سلام {firstName} عزیز</p>
-                  <p className="mt-0.5 text-[11px] text-white/85">به فَم بانک خوش آمدید</p>
+            {/* جلسه ۶۷ — بازطراحی دقیق خانهٔ یوزر مطابق عکس ارسالی کاربر:
+                ناحیهٔ آبی تمام‌عرض بالا = تصویر هیرو (گوشی+سپر+برگ‌ها، جلسه ۶۰)
+                به‌عنوان پس‌زمینه + گرادیان هم‌رنگ روی آن؛ ردیف اول: دایرهٔ لوگوی
+                فم بانک بالا-راست (درخواست «فقط در دایره‌ی بالا سمت راست آرم فم
+                بانک») + برچسب «حساب کاربری» وسط + زنگولهٔ اعلان‌ها بالا-چپ؛
+                زیر آن خوش‌آمد «سلام {نام} عزیز / به فَم بانک خوش آمدید» سمت راست
+                و تصویر سه‌بعدی سمت چپ؛ لبهٔ پایین با موج به زمینهٔ روشن می‌رسد.
+                ساعت زنده (جلسه ۶۶) حذف شد — در عکس کاربر ساعت نیست */}
+            <div className="relative -mx-4 -mt-3 overflow-hidden text-white">
+              <img
+                src="/hero-banner.png"
+                alt=""
+                aria-hidden
+                className="absolute inset-0 h-full w-full object-cover"
+                style={{ objectPosition: "16% center" }}
+              />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-primary-800/75 via-primary-700/45 to-primary-800/85" />
+              <div aria-hidden className="pointer-events-none absolute -top-8 right-1/4 size-40 rounded-full bg-white/15 blur-2xl" />
+              <div aria-hidden className="pointer-events-none absolute -left-10 top-1/2 size-44 rounded-full bg-white/10 blur-2xl" />
+              <div className="relative px-4 pb-12 pt-4">
+                <div className="flex items-center gap-3">
+                  <HouseLogo size={50} shape="circle" />
+                  <p className="min-w-0 flex-1 text-center text-[15px] font-bold drop-shadow-sm">حساب کاربری</p>
+                  <MemberBell />
                 </div>
-                <MemberBell />
+                <div className="mt-3">
+                  <p className="text-xl font-black leading-7 drop-shadow-md">سلام {firstName} عزیز</p>
+                  <p className="mt-1 text-xs text-white/90">به فَم بانک خوش آمدید</p>
+                </div>
               </div>
-              <div className="relative mt-2 flex justify-start">
-                <LiveClock light />
+              <svg
+                aria-hidden
+                className="absolute inset-x-0 bottom-0 h-9 w-full text-zinc-50 dark:text-black"
+                viewBox="0 0 390 36"
+                preserveAspectRatio="none"
+                fill="currentColor"
+              >
+                <path d="M0 8 C 80 2 180 10 260 20 C 310 26 355 30 390 31 L 390 36 L 0 36 Z" />
+              </svg>
+            </div>
+
+            {/* ۲) کارت موجودی — طبق عکس کاربر: آیکون کیف‌پول سه‌بعدی داخل قاب گرد
+                سمت راست و «موجودی شما» + عدد درشت سمت چپ (موجودی سهام، جلسه ۵۴) */}
+            <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-bl from-primary-800 via-primary-600 to-primary-500 px-4 py-4 text-white shadow-lg shadow-primary-900/30">
+              <div aria-hidden className="pointer-events-none absolute -top-10 -left-8 size-32 rounded-full bg-white/10 blur-xl" />
+              <div aria-hidden className="pointer-events-none absolute -bottom-12 -right-6 size-36 rounded-full bg-sky-300/20 blur-xl" />
+              <div className="relative flex items-center gap-3">
+                <span className="grid size-[4.25rem] shrink-0 place-items-center overflow-hidden rounded-2xl bg-sky-100/80 shadow-inner">
+                  <img src="/wallet-icon.png" alt="" aria-hidden className="h-full w-full object-cover" />
+                </span>
+                <div className="min-w-0 flex-1 text-right">
+                  <p className="text-xs font-medium text-white/85">موجودی شما</p>
+                  <p className="mt-1 text-[22px] font-black tracking-tight drop-shadow-sm">
+                    {member ? `${faMoney(shareBalance)} تومان` : "…"}
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* ۲) کارت موجودی با تصویر کیف پول سه‌بعدی — موجودی سهام (تعریف جلسه ۵۴) */}
-            <div className="relative overflow-hidden rounded-3xl shadow-md shadow-primary-900/25">
-              <img src="/wallet-card.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-              <div aria-hidden className="absolute inset-0 bg-gradient-to-l from-primary-950/75 via-primary-900/30 to-transparent" />
-              <div className="relative px-4 py-4 text-white">
-                <p className="text-[11px] text-white/80">موجودی شما</p>
-                <p className="mt-1 text-2xl font-black tracking-tight drop-shadow-sm">
-                  {member ? `${faMoney(shareBalance)} تومان` : "…"}
-                </p>
-                <p className="mt-0.5 text-[10px] text-white/70">جمع واریزی‌های سهام شما</p>
-              </div>
-            </div>
-
-            {/* ۳) سه کارت آماری کوچک (سهام / مانده اقساط / متفرقه) */}
+            {/* ۳) سه کارت آماری — دقیقاً طبق عکس کاربر: «سهم شما» آبی، «مبلغ وام»
+                سبز و «وام شما» صورتی (تعداد، «۱ فقره») با آیکون‌های سه‌بعدی هم‌سبک
+                تصاویر جلسه ۶۰؛ پس‌زمینهٔ هر کارت = تصویر خودش، متن دو خطی پایین */}
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-3xl border border-zinc-200/70 bg-white p-2.5 text-center shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
-                <ClayIcon name="coins" size={34} />
-                <p className="mt-1.5 text-[9.5px] font-medium leading-3 text-zinc-500 dark:text-zinc-400">سهام شما</p>
-                <p className="mt-0.5 truncate text-[11px] font-black text-primary-700 dark:text-primary-300">
-                  {member ? faMoney(shareBalance) : "…"}
-                </p>
-                <p className="text-[8.5px] leading-3 text-zinc-400">تومان</p>
+              <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
+                <img src="/stat-shares.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+                <div className="relative flex h-full flex-col items-center justify-end gap-0.5 px-1.5 pb-3 text-center">
+                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">سهم شما</p>
+                  <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
+                    {member ? `${faMoney(shareBalance)} تومان` : "…"}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-3xl border border-zinc-200/70 bg-white p-2.5 text-center shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
-                <ClayIcon name="banknote" size={34} />
-                <p className="mt-1.5 text-[9.5px] font-medium leading-3 text-zinc-500 dark:text-zinc-400">مانده اقساط</p>
-                <p className="mt-0.5 truncate text-[11px] font-black text-primary-700 dark:text-primary-300">
-                  {member ? faMoney(installmentsRemaining) : "…"}
-                </p>
-                <p className="text-[8.5px] leading-3 text-zinc-400">تومان</p>
+              <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
+                <img src="/stat-loan-amount.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+                <div className="relative flex h-full flex-col items-center justify-end gap-0.5 px-1.5 pb-3 text-center">
+                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">مبلغ وام</p>
+                  <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
+                    {member ? `${faMoney(loansTotal)} تومان` : "…"}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-3xl border border-zinc-200/70 bg-white p-2.5 text-center shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
-                <ClayIcon name="wallet" size={34} />
-                <p className="mt-1.5 text-[9.5px] font-medium leading-3 text-zinc-500 dark:text-zinc-400">متفرقه</p>
-                <p className="mt-0.5 truncate text-[11px] font-black text-primary-700 dark:text-primary-300">
-                  {member ? faMoney(miscNet) : "…"}
-                </p>
-                <p className="text-[8.5px] leading-3 text-zinc-400">تومان (خالص)</p>
+              <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
+                <img src="/stat-loan-count.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+                <div className="relative flex h-full flex-col items-center justify-end gap-0.5 px-1.5 pb-3 text-center">
+                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">وام شما</p>
+                  <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
+                    {member ? `${faMoney(activeLoans.length)} فقره` : "…"}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1117,13 +1144,15 @@ export default function DashboardView({
             )}
 
             {/* ۵) آخرین فعالیت‌ها — ۴ تراکنش آخر با فلش سبز/قرمز و تاریخ شمسی
-                (پنل «تراکنش‌های متفرقه» جلسهٔ ۶۲ به درخواست کاربر در جلسهٔ ۶۴ حذف شد) */}
+                (پنل «تراکنش‌های متفرقه» جلسهٔ ۶۲ به درخواست کاربر در جلسهٔ ۶۴ حذف شد)
+                جلسه ۶۷ — چیدمان دقیق عکس کاربر: نشان دایره‌ای بزرگ‌تر راست،
+                عنوان + تاریخ زیر آن، مبلغ رنگی سرِ خط سمت چپ، خط جداکنندهٔ ظریف */}
             <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
               <div className="flex items-center gap-2">
-                <ClayIcon name="clock" size={26} />
+                <ClayIcon name="clock" size={28} />
                 <h3 className="text-sm font-bold">آخرین فعالیت‌ها</h3>
               </div>
-              <div className="mt-3 space-y-2">
+              <div className="mt-1 divide-y divide-zinc-100 dark:divide-zinc-800/80">
                 {recentActivity.length === 0 && (
                   <p className="rounded-2xl border border-zinc-200 px-4 py-5 text-center text-xs leading-6 text-zinc-500 dark:border-zinc-800">
                     هنوز فعالیتی ثبت نشده است؛ پرداخت‌ها و واریزی‌های شما این‌جا دیده می‌شود.
@@ -1132,9 +1161,9 @@ export default function DashboardView({
                 {recentActivity.map((d) => {
                   const isUp = !isWithdrawType(d.type);
                   return (
-                    <div key={d.id} className="flex items-center gap-2.5">
+                    <div key={d.id} className="flex items-center gap-3 py-3.5">
                       <span
-                        className={`grid size-7 shrink-0 place-items-center rounded-full ${
+                        className={`grid size-9 shrink-0 place-items-center rounded-full ${
                           isUp
                             ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
                             : "bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400"
@@ -1143,7 +1172,7 @@ export default function DashboardView({
                         <ActivityArrow up={isUp} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12.5px] font-semibold text-zinc-800 dark:text-zinc-100">
+                        <p className="truncate text-[13px] font-bold text-zinc-800 dark:text-zinc-100">
                           {ACTIVITY_LABELS[d.type] ?? "تراکنش"}
                         </p>
                         <p className="mt-0.5 text-[10px] text-zinc-500 dark:text-zinc-400">{faDate(d.createdAt)}</p>
