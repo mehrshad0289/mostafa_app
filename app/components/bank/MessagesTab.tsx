@@ -9,7 +9,7 @@ import type { AdminMessage, MemberMessage } from "@/lib/db";
  * پیام‌رسان مدیر ↔ اعضا (جلسه ۴۹ به درخواست کاربر: «امکان انتخاب اطلاعات برای
  * مدیر و ارسال به اعضا وجود داشته باشد»). مدیر متن پیام را می‌نویسد یا با
  * دکمهٔ «درج حساب واریز» اطلاعات حساب‌های واریز اعضا را در متن می‌گذارد و
- * گیرنده‌ها را انتخاب می‌کند (همهٔ اعضا یا اعضای منتخب). صندوق پیام‌های اعضا
+ * گیرنده‌ها را انتخاب می‌کند (همهٔ اعضا یا اعضای منتخب). بانک پیام‌های اعضا
  * هم همین‌جاست؛ باز شدن صفحه همه را خوانده‌شده می‌کند.
  */
 
@@ -291,7 +291,7 @@ export default function MessagesTab() {
         </button>
       </section>
 
-      {/* ---------- صندوق پیام‌های اعضا ---------- */}
+      {/* ---------- بانک پیام‌های اعضا ---------- */}
       <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">

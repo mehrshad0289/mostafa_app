@@ -282,7 +282,7 @@ function detailValueTone(variant: TileVariant): string {
       : "text-primary-700 dark:text-primary-300";
 }
 
-/** جلسه ۶۲ — برچسب فارسی انواع تراکنش برای «آخرین تراکنش‌ها» و پنل متفرقهٔ
+/** جلسه ۶۲ — برچسب فارسی انواع تراکنش برای «آخرین تراکنش‌ها»
  *  داشبورد دسکتاپ (هماهنگ با خانهٔ موبایل مدیر) */
 const DEPOSIT_LABELS: Record<string, string> = {
   share: "پرداخت سهام",
@@ -295,18 +295,6 @@ const DEPOSIT_LABELS: Record<string, string> = {
   withdraw_installment: "برداشت قسط",
   withdraw_profit: "برداشت سود بانک",
 };
-
-/** انواع «متفرقه» — همان خانوادهٔ پنل متفرقهٔ خانهٔ موبایل مدیر */
-const MISC_TYPES: Set<string> = new Set([
-  "misc",
-  "profit",
-  "loan_interest",
-  "withdraw_misc",
-  "installment",
-  "withdraw_share",
-  "withdraw_installment",
-  "withdraw_profit",
-]);
 
 /** نام ماه‌های شمسی برای نمودار ماهانه */
 const JALALI_MONTHS = [
@@ -343,7 +331,7 @@ function TxArrow({ up }: { up: boolean }) {
   );
 }
 
-/** جلسه ۶۲ — نمودار ستونی ماهانهٔ واریز/برداشت صندوق برای داشبورد دسکتاپ
+/** جلسه ۶۲ — نمودار ستونی ماهانهٔ واریز/برداشت بانک برای داشبورد دسکتاپ
  *  (طبق طراحی PDF کاربر: نمودار زیر کارت‌های آماری) — SVG خالص بدون کتابخانه؛
  *  ستون سبز واریز و ستون قرمز برداشت برای شش ماه شمسی آخر */
 function FundChart({ data }: { data: { label: string; inSum: number; outSum: number }[] }) {
@@ -360,7 +348,7 @@ function FundChart({ data }: { data: { label: string; inSum: number; outSum: num
       viewBox={`0 0 ${W} ${H}`}
       className="mt-2 h-40 w-full"
       role="img"
-      aria-label="نمودار ماهانهٔ واریز و برداشت صندوق"
+      aria-label="نمودار ماهانهٔ واریز و برداشت بانک"
     >
       <defs>
         <linearGradient id="chartIn" x1="0" y1="0" x2="0" y2="1">
@@ -393,10 +381,9 @@ function FundChart({ data }: { data: { label: string; inSum: number; outSum: num
 
 /**
  * داشبورد ادمین — جلسه ۶۰: هیرو تصویری خوش‌آمدگویی طبق طراحی PDF + ۴ کارت آماری
- * (اعضا / موجودی صندوق / واریزی‌ها / تسهیلات) + مربع‌های سه‌بعدی لمسی + اعلان‌ها.
+ * (اعضا / موجودی بانک / واریزی‌ها / تسهیلات) + مربع‌های سه‌بعدی لمسی + اعلان‌ها.
  * جلسه ۶۲ (به درخواست کاربر): خانهٔ ادمین کامل‌تر شد — نمودار ماهانهٔ واریز/برداشت
- * صندوق + پنل «آخرین تراکنش‌ها» کنار هم، و پنل همیشه‌بازِ «تراکنش‌های متفرقه»
- * روی خودِ داشبورد.
+ * بانک + پنل «آخرین تراکنش‌ها» کنار هم (جلسه ۶۴: پنل متفرقهٔ دسکتاپ به درخواست کاربر حذف شد).
  */
 export default function AdminDashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -436,8 +423,8 @@ export default function AdminDashboardPage() {
         fetch("/api/bank/loans").then((r) => (r.ok ? r.json() : [])),
       ]);
       if (d) setData(d as DashboardData);
-      // جلسه ۶۲ — رکوردهای کامل تراکنش نگه داشته می‌شوند تا نمودار ماهانه،
-      // «آخرین تراکنش‌ها» و پنل متفرقهٔ داشبورد از همان یک fetch پر شوند
+      // جلسه ۶۲ — رکوردهای کامل تراکنش نگه داشته می‌شوند تا نمودار ماهانه و
+      // «آخرین تراکنش‌ها» از همان یک fetch پر شوند
       const deposits: BankDeposit[] = Array.isArray(dep) ? dep : [];
       const loans: { disbursedAmount: number }[] = Array.isArray(lo) ? lo : [];
       setDeposits(deposits);
@@ -475,26 +462,7 @@ export default function AdminDashboardPage() {
     [deposits],
   );
 
-  /** جلسه ۶۲ — ردیف‌های تراکنش متفرقهٔ بانک (همهٔ اعضا + بدون عضو) */
-  const miscRows = useMemo(
-    () =>
-      deposits
-        .filter((d) => MISC_TYPES.has(d.type))
-        .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")),
-    [deposits],
-  );
-
-  const miscTotals = useMemo(() => {
-    let inSum = 0;
-    let outSum = 0;
-    miscRows.forEach((d) => {
-      if (isWithdrawType(d.type)) outSum += Number(d.amount) || 0;
-      else inSum += Number(d.amount) || 0;
-    });
-    return { inSum, outSum };
-  }, [miscRows]);
-
-  /** جلسه ۶۲ — دادهٔ نمودار ماهانهٔ صندوق: شش ماه شمسی آخر از امروز.
+  /** جلسه ۶۲ — دادهٔ نمودار ماهانهٔ بانک: شش ماه شمسی آخر از امروز.
    *  «امروز» طبق الگوی پروژه (جلسه ۳۸: prerender به تاریخ نیفتد) در
    *  useEffect خوانده می‌شود — نه هنگام رندر سرور */
   const [nowYM, setNowYM] = useState<{ y: number; m: number } | null>(null);
@@ -695,13 +663,13 @@ export default function AdminDashboardPage() {
     <AdminShell>
       <div className="space-y-6">
         {/* جلسه ۶۰ — هیرو خوش‌آمدگویی با تصویر سه‌بعدی طبق طراحی PDF کاربر:
-            «سلام مدیر عزیز / به سامانه صندوق خانوادگی خوش آمدید» + موجودی بانک */}
+            «سلام مدیر عزیز / به سامانه فم بانک خوش آمدید» + موجودی بانک */}
         <div className="relative overflow-hidden rounded-3xl shadow-lg shadow-primary-900/20">
           <img src="/hero-banner.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-l from-primary-950/80 via-primary-900/35 to-transparent" />
           <div className="relative px-5 py-7 text-white">
             <p className="text-lg font-bold drop-shadow-sm">سلام مدیر عزیز</p>
-            <p className="mt-1 text-xs text-white/85">به سامانه صندوق خانوادگی خوش آمدید</p>
+            <p className="mt-1 text-xs text-white/85">به سامانه فم بانک خوش آمدید</p>
             <p className="mt-4 text-[11px] text-white/80">موجودی کلی بانک</p>
             <p className="mt-1 text-2xl font-black leading-8 tracking-tight drop-shadow-sm">
               {loaded && fund ? (
@@ -716,7 +684,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* جلسه ۶۰ — چهار کارت آماری خانهٔ مدیر طبق PDF (رنگ‌های بنفش/سبز/آبی/نارنجی):
-            تعداد اعضا / موجودی کل صندوق / کل واریزی‌ها / کل تسهیلات پرداختی */}
+            تعداد اعضا / موجودی کل بانک / کل واریزی‌ها / کل تسهیلات پرداختی */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="rounded-3xl border border-zinc-200/70 bg-white p-4 shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
             <div className="flex items-center gap-2">
@@ -731,7 +699,7 @@ export default function AdminDashboardPage() {
           <div className="rounded-3xl border border-zinc-200/70 bg-white p-4 shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
             <div className="flex items-center gap-2">
               <ClayIcon name="wallet" size={34} />
-              <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">موجودی کل صندوق</p>
+              <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">موجودی کل بانک</p>
             </div>
             <p className="mt-2.5 text-lg font-black text-zinc-800 dark:text-zinc-100">
               {loaded && fund ? faMoney(fund.balance) : "…"}
@@ -761,15 +729,14 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* جلسه ۶۲ (به درخواست کاربر) — داشبورد کامل‌تر طبق طراحی PDF:
-            نمودار ماهانهٔ واریز/برداشت صندوق + «آخرین تراکنش‌ها» کنار هم، و
-            زیرشان پنل همیشه‌بازِ «تراکنش‌های متفرقه» */}
+            نمودار ماهانهٔ واریز/برداشت بانک + «آخرین تراکنش‌ها» کنار هم */}
         <div className="grid gap-4 lg:grid-cols-2">
-          {/* نمودار ماهانهٔ صندوق — ستون سبز واریز، ستون قرمز برداشت (۶ ماه شمسی آخر) */}
+          {/* نمودار ماهانهٔ بانک — ستون سبز واریز، ستون قرمز برداشت (۶ ماه شمسی آخر) */}
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ClayIcon name="chart" size={26} />
-                <h3 className="text-sm font-bold">نمودار واریز و برداشت صندوق</h3>
+                <h3 className="text-sm font-bold">نمودار واریز و برداشت بانک</h3>
               </div>
               <div className="flex items-center gap-3 text-[10.5px] text-zinc-500 dark:text-zinc-400">
                 <span className="flex items-center gap-1.5">
@@ -834,97 +801,6 @@ export default function AdminDashboardPage() {
               })}
             </div>
           </div>
-        </div>
-
-        {/* جلسه ۶۲ — پنل همیشه‌بازِ «تراکنش‌های متفرقه» روی داشبورد دسکتاپ:
-            همان جمع سبز/قرمز و فهرست خانهٔ موبایل مدیر */}
-        <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ClayIcon name="swap" size={26} />
-              <h3 className="text-sm font-bold">تراکنش‌های متفرقه</h3>
-            </div>
-            <Link
-              href="/bank/transactions"
-              className="rounded-full bg-primary-50 px-3 py-1.5 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-100 dark:bg-primary-950/60 dark:text-primary-300 dark:hover:bg-primary-900/60"
-            >
-              گردش کامل حساب
-            </Link>
-          </div>
-          <p className="mt-2 text-[11px] leading-5 text-zinc-500 dark:text-zinc-400">
-            واریز و برداشت‌های جدا از سهام و اقساط رسمی — متفرقه، تقسیم سود، سود بانک
-            و پرداخت/برداشت قسط؛ برای همهٔ اعضا و بدون عضو.
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
-              <p className="text-[11px] text-emerald-800 dark:text-emerald-300">جمع واریز متفرقه</p>
-              <p className="mt-1 text-sm font-black text-emerald-700 dark:text-emerald-400">
-                {faMoney(miscTotals.inSum)} تومان
-              </p>
-            </div>
-            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-3 dark:border-red-900 dark:bg-red-950/30">
-              <p className="text-[11px] text-red-800 dark:text-red-300">جمع برداشت متفرقه</p>
-              <p className="mt-1 text-sm font-black text-red-700 dark:text-red-400">
-                {faMoney(miscTotals.outSum)} تومان
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 grid gap-2 md:grid-cols-2">
-            {miscRows.length === 0 && (
-              <p className="rounded-2xl border border-zinc-200 px-4 py-5 text-center text-xs leading-6 text-zinc-500 md:col-span-2 dark:border-zinc-800">
-                هنوز تراکنش متفرقه‌ای ثبت نشده است؛ از «ثبت تراکنش» شروع کنید.
-              </p>
-            )}
-            {miscRows.slice(0, 6).map((d) => {
-              const isWithdraw = isWithdrawType(d.type);
-              return (
-                <div
-                  key={d.id}
-                  className={`flex items-center gap-2.5 rounded-2xl border p-3 ${
-                    isWithdraw
-                      ? "border-red-200 border-r-4 border-r-red-500 bg-red-50/70 dark:border-red-900 dark:border-r-red-500 dark:bg-red-950/30"
-                      : "border-emerald-200 border-r-4 border-r-emerald-500 bg-emerald-50/70 dark:border-emerald-900 dark:border-r-emerald-500 dark:bg-emerald-950/30"
-                  }`}
-                >
-                  <ClayIcon
-                    name={isWithdraw ? "withdraw" : "deposit"}
-                    size={34}
-                    tone={isWithdraw ? ["#FFB8A8", "#E06848"] : ["#B5EBA5", "#54B854"]}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-semibold">
-                      {isWithdraw ? "برداشت" : "واریز"}
-                      <span
-                        className={`mr-2 rounded-lg px-2 py-0.5 text-[10px] font-normal ${
-                          isWithdraw
-                            ? "bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-300"
-                            : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300"
-                        }`}
-                      >
-                        {DEPOSIT_LABELS[d.type] ?? d.type}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                      {[d.memberName || "بدون عضو", faDate(d.createdAt)].filter(Boolean).join(" · ")}
-                    </p>
-                  </div>
-                  <p
-                    className={`shrink-0 text-[12.5px] font-black ${
-                      isWithdraw ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"
-                    }`}
-                  >
-                    {isWithdraw ? "−" : "+"}
-                    {faMoney(d.amount)}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-          {miscRows.length > 0 && (
-            <p className="mt-3 text-center text-[10.5px] leading-5 text-zinc-400">
-              {faMoney(miscRows.length)} تراکنش متفرقه — شش مورد آخر این‌جا دیده می‌شود.
-            </p>
-          )}
         </div>
 
         {/* اعلان‌های مهلت — جلسه ۳۸: سهام تا روز ۵ ماه؛ اقساط معوق همیشه قرمز؛

@@ -240,12 +240,26 @@ export default function MobileAppPage() {
             )}
             {/* جلسه ۴۱: آواتار پروفایل دقیقاً هم‌رنگ زمینهٔ لوگو شد (سمت راست
                 هدر) — همان گرادیان سرمه‌ایِ پس‌زمینهٔ HouseLogo
-                (#212F5A→#0F1B3D) — به درخواست کاربر */}
+                (#212F5A→#0F1B3D) — به درخواست کاربر. جلسه ۶۵: حرف اول نام داخل
+                آواتار حذف شد و گلیف سفید «شخص» جای آن نشست (به درخواست کاربر —
+                حرف لاتین بالا-چپ پنل یوزر) */}
             <span
               className="clay"
               style={{ width: 38, height: 38, background: "linear-gradient(140deg, #212F5A 0%, #0F1B3D 78%)" }}
             >
-              <span className="relative z-10 text-xs font-bold text-white">{(me.fullName || me.username).trim().charAt(0)}</span>
+              <svg
+                viewBox="0 0 24 24"
+                className="relative z-10 size-4 text-white"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <circle cx="12" cy="8.4" r="3.6" />
+                <path d="M5 20c1-3.7 3.8-5.4 7-5.4s6 1.7 7 5.4" />
+              </svg>
             </span>
           </div>
         </div>
@@ -518,13 +532,13 @@ function AdminMobileHome() {
   return (
     <div className="space-y-4 px-4 pt-4">
       {/* جلسه ۶۰ — هیرو خوش‌آمدگویی مدیر با تصویر سه‌بعدی طبق طراحی PDF
-          («سلام مدیر عزیز / به سامانه صندوق خانوادگی خوش آمدید») + موجودی بانک */}
+          («سلام مدیر عزیز / به سامانه فم بانک خوش آمدید») + موجودی بانک */}
       <div className="relative overflow-hidden rounded-3xl shadow-md shadow-primary-900/20">
         <img src="/hero-banner.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-l from-primary-950/80 via-primary-900/35 to-transparent" />
         <div className="relative px-4 py-6 text-white">
           <p className="text-base font-bold drop-shadow-sm">سلام مدیر عزیز</p>
-          <p className="mt-1 text-[11px] text-white/85">به سامانه صندوق خانوادگی خوش آمدید</p>
+          <p className="mt-1 text-[11px] text-white/85">به سامانه فم بانک خوش آمدید</p>
           <p className="mt-3 text-[11px] text-white/80">موجودی بانک</p>
           <p className="mt-0.5 text-xl font-black tracking-tight drop-shadow-sm">
             {cash === null ? "…" : `${fa(cash)} تومان`}
@@ -533,7 +547,7 @@ function AdminMobileHome() {
       </div>
 
       {/* جلسه ۶۰ — چهار کارت آماری خانهٔ مدیر طبق PDF: تعداد اعضا / موجودی کل
-          صندوق / کل واریزی‌ها / کل تسهیلات پرداختی، با آیکون رنگی */}
+          بانک / کل واریزی‌ها / کل تسهیلات پرداختی، با آیکون رنگی */}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl border border-zinc-200/70 bg-white p-3 shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
           <div className="flex items-center gap-2">
@@ -548,7 +562,7 @@ function AdminMobileHome() {
         <div className="rounded-3xl border border-zinc-200/70 bg-white p-3 shadow-md shadow-primary-900/5 dark:border-zinc-800 dark:bg-zinc-950">
           <div className="flex items-center gap-2">
             <ClayIcon name="wallet" size={30} />
-            <p className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">موجودی کل صندوق</p>
+            <p className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">موجودی کل بانک</p>
           </div>
           <p className="mt-2 text-sm font-black text-zinc-800 dark:text-zinc-100">
             {cash === null ? "…" : fa(cash)}
