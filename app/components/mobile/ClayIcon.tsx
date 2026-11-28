@@ -39,7 +39,8 @@ export type ClayIconName =
   | "receipt"
   | "phone"
   | "star"
-  | "note";
+  | "note"
+  | "more";
 
 export type ClayTone = [string, string];
 
@@ -86,6 +87,8 @@ const TONES: Record<ClayIconName, ClayTone> = {
   phone: ["#9ADDF2", "#3E9BD6"],
   star: ["#FFE08E", "#E8A62B"],
   note: ["#F6A8CF", "#D65CA2"],
+  // جلسه ۶۶ — آیکون تب «بیشتر» نوار پایین یوزر (سه‌نقطه)
+  more: ["#C3AEF5", "#8460D6"],
 };
 
 const G = (d: string) => <path d={d} />;
@@ -294,6 +297,14 @@ const GLYPHS: Record<ClayIconName, React.ReactNode> = {
     <>
       <rect x="4.4" y="3.8" width="15.2" height="16.4" rx="3" />
       {G("M8.4 8.4h7.2M8.4 12h7.2M8.4 15.6h4.2")}
+    </>
+  ),
+  // جلسه ۶۶ — سه‌نقطهٔ افقی برای تب «بیشتر» (خط‌های کوتاه با سر گرد = دایره)
+  more: (
+    <>
+      {G("M5.2 12h.01")}
+      {G("M12 12h.01")}
+      {G("M18.8 12h.01")}
     </>
   ),
 };

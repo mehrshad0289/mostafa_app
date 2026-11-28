@@ -4,6 +4,9 @@ type HouseLogoProps = {
   /** اندازه به پیکسل — مربع */
   size?: number;
   className?: string;
+  /** جلسه ۶۶ — شکل لوگو: "squircle" (پیش‌فرض، گوشهٔ ۲۲٪) یا "circle"
+   *  (دایرهٔ کامل برای دایرهٔ بالا-راست خانهٔ یوزر به درخواست کاربر) */
+  shape?: "squircle" | "circle";
 };
 
 /**
@@ -14,8 +17,9 @@ type HouseLogoProps = {
  * همهٔ مکان‌های قبلی (هدر پنل ادمین، هدر پوسته موبایل، لودینگ‌ها، کارت دربارهٔ
  * تنظیمات) از همین کامپوننت تغذیه می‌شوند؛ فاوآیکون‌ها هم از همان تصویر ساخته
  * شده‌اند (app/icon.png، app/favicon.ico، app/apple-icon.png).
+ * جلسه ۶۶: پارامتر shape برای دایرهٔ لوگوی خانهٔ یوزر اضافه شد.
  */
-export default function HouseLogo({ size = 44, className = "" }: HouseLogoProps) {
+export default function HouseLogo({ size = 44, className = "", shape = "squircle" }: HouseLogoProps) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -27,7 +31,7 @@ export default function HouseLogo({ size = 44, className = "" }: HouseLogoProps)
       style={{
         width: size,
         height: size,
-        borderRadius: "22%",
+        borderRadius: shape === "circle" ? "50%" : "22%",
         objectFit: "cover",
         filter: "drop-shadow(0 4px 10px rgba(2, 8, 23, 0.35))",
       }}

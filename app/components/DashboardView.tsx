@@ -7,6 +7,8 @@ import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, RECEIPT_
 import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
+import HouseLogo from "@/app/components/mobile/HouseLogo";
+import LiveClock from "@/app/components/mobile/LiveClock";
 // جلسه ۵۴: گارد دکمهٔ برگشت گوشی — مودال‌ها/تب‌های این داشبورد هم لایه حساب می‌شوند
 import { useBackGuardRoot, useBackHandler } from "@/app/components/mobile/backGuard";
 // جلسه ۵۲: راهنما دیگر در خانه رندر نمی‌شود؛ مربع «راهنما» در خدمات است.
@@ -34,10 +36,13 @@ import type {
 export type TabKey = "shares" | "loans" | "deposit" | "misc";
 
 /**
- * حالت خانه پوسته موبایل: "tiles" = شبکه مربع‌های سر فصل‌ها؛ بقیه = همان بخش؛
- * "loans-installments" = پرش مستقیم به گزینهٔ اقساط داخل تسهیلات (جلسه ۳۶).
+ * حالت خانه پوسته موبایل: "tiles" = خانهٔ یوزر (بازطراحی جلسه ۶۶: ناحیهٔ بالا
+ * با دایرهٔ لوگو + موجودی + آمار + یادآوری‌ها + فعالیت‌ها)؛
+ * "shortcuts" = ریشهٔ تب «خدمات» — فقط ۴ مربع سر فصل‌ها (جلسه ۶۶)؛
+ * بقیه = همان بخش؛ "loans-installments" = پرش مستقیم به گزینهٔ اقساط داخل
+ * تسهیلات (جلسه ۳۶).
  */
-export type DashboardTab = TabKey | "tiles" | "loans-installments";
+export type DashboardTab = TabKey | "tiles" | "shortcuts" | "loans-installments";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "shares", label: "سهام" },
@@ -48,7 +53,9 @@ const TABS: { key: TabKey; label: string }[] = [
 
 /** جلسه ۳۹ — ترتیب بخش‌ها برای ناوبری کشویی (swipe): حالت تعبیه‌شده از خانهٔ
  *  مربع‌ها شروع می‌شود و بخش‌ها بعد از آن؛ حالت مستقل ۴ تب دارد (جلسه ۵۸:
- *  متفرقه اضافه شد). RTL: کشیدن انگشت به راست = بخش بعدی، به چپ = قبلی. */
+ *  متفرقه اضافه شد). RTL: کشیدن انگشت به راست = بخش بعدی، به چپ = قبلی.
+ *  جلسه ۶۶: ترتیب تعبیه‌شده با prop «swipeOrder» از پوسته می‌آید — خانه از
+ *  "tiles" و خدمات از "shortcuts" شروع می‌شود؛ پیش‌فرض همین آرایه است. */
 const SWIPE_ORDER_EMBEDDED: DashboardTab[] = ["tiles", "shares", "loans", "deposit", "misc"];
 const SWIPE_ORDER_STANDALONE: DashboardTab[] = ["shares", "loans", "deposit", "misc"];
 
@@ -58,10 +65,12 @@ function swipeKey(tab: DashboardTab): Exclude<DashboardTab, "loans-installments"
 }
 
 /**
- * مربع‌های خانه پوسته موبایل — هر سر فصل «یک تیکه»: لمس هر مربع مستقیم همان
- * بخش را باز می‌کند (بدون واسط داشبورد کلی). جلسه ۲۶ مرحله ۲.
- * جلسه ۵۳: مربع «پروفایل» حذف شد — اطلاعات حساب از مربع «پروفایل من» در خدمات.
+ * مربع‌های تب «خدمات» پوسته موبایل — هر سر فصل «یک تیکه»: لمس هر مربع
+ * مستقیم همان بخش را باز می‌کند (بدون واسط داشبورد کلی). جلسه ۲۶ مرحله ۲.
+ * جلسه ۵۳: مربع «پروفایل» حذف شد — اطلاعات حساب از مربع «پروفایل من» در بیشتر.
  * جلسه ۵۸: مربع «متفرقه» اضافه شد (گرید ۲×۲).
+ * جلسه ۶۶: این ۴ مربع از خانهٔ یوزر به تب «خدمات» منتقل شد (به درخواست کاربر:
+ * «صفحه اول خدمات باشه که فقط همون ۴ آیکون باشد»).
  */
 const HOME_TILES: { key: TabKey; label: string; icon: ClayIconName }[] = [
   { key: "shares", label: "سهام", icon: "coins" },
@@ -254,21 +263,29 @@ type ShareAlertLevel = "ok" | "grace" | "late" | "pending";
 type DashboardViewProps = {
   /** حالت تعبیه‌شده داخل پوسته موبایل (/mobile): بدون هدر و نوار پایین داخلی */
   embedded?: boolean;
-  /** نمای اولیه — "tiles" فقط در حالت تعبیه‌شده معنا دارد (خانه مربع‌ها) */
+  /** نمای اولیه — "tiles" (خانهٔ یوزر) و "shortcuts" (ریشهٔ تب خدمات) فقط در
+   *  حالت تعبیه‌شده معنا دارند */
   initialTab?: DashboardTab;
   /** جلسه ۵۳ — پرش مستقیم از اکشن‌های سریع تراکنش‌ها: بعد از لود داده، فرم
    *  پرداخت همان نوع برای اولین پرداخت در دسترس خودکار باز می‌شود */
   initialOpenPayment?: "share" | "installment";
-  /** بازگشت به خانه مربع‌ها — اگر داده شود، بالای هر بخشِ باز دکمه بازگشت می‌آید */
+  /** بازگشت به ریشهٔ تب والد (خانه یا خدمات) — اگر داده شود، بالای هر بخشِ
+   *  باز دکمه بازگشت می‌آید */
   onBack?: () => void;
   /** گزارش هر تغییر بخش به والد تا state والد همیشه همگام بماند */
   onTabChange?: (tab: DashboardTab) => void;
+  /** جلسه ۶۶ — ترتیب سفارشی سوایپ برای هر نمونهٔ تعبیه‌شده: نمونهٔ خانه از
+   *  "tiles" و نمونهٔ خدمات از "shortcuts" شروع می‌شود؛ بدون این prop،
+   *  پیش‌فرض‌های همین فایل استفاده می‌شوند. */
+  swipeOrder?: DashboardTab[];
 };
 
 /**
  * نمای داشبورد عضو — هم مستقل (/dashboard با نوار پایین تب‌ها) و هم تعبیه‌شده
- * به‌عنوان تب «خانه» پوسته موبایل (/mobile): آنجا خانه یعنی شبکه مربع‌های
- * سر فصل‌ها و هر بخش با دکمه بازگشت به‌صورت مستقل باز می‌شود (جلسه ۲۶).
+ * در پوسته موبایل (/mobile): از جلسه ۶۶ دو نمونهٔ تعبیه‌شده دارد — تب «خانه»
+ * (نمای tiles: ناحیهٔ بالا با دایرهٔ لوگو + موجودی + آمار + یادآوری‌ها +
+ * فعالیت‌ها) و تب «خدمات» (نمای shortcuts: فقط ۴ مربع سر فصل‌ها که هر کدام
+ * مستقیم بخش خودش را باز می‌کنند) (جلسه ۲۶).
  */
 export default function DashboardView({
   embedded = false,
@@ -276,6 +293,7 @@ export default function DashboardView({
   initialOpenPayment,
   onBack,
   onTabChange,
+  swipeOrder,
 }: DashboardViewProps) {
   const router = useRouter();
   const [me, setMe] = useState<PublicUser | null | undefined>(undefined);
@@ -297,7 +315,7 @@ export default function DashboardView({
   const [payoutHolder, setPayoutHolder] = useState("");
   const [payoutCard, setPayoutCard] = useState("");
   const [payoutSheba, setPayoutSheba] = useState("");
-  /** همگام‌سازی tab با initialTab والد (بازگشت به مربع‌ها / پرش از خدمات) —
+  /** همگام‌سازی tab با initialTab والد (بازگشت به ریشهٔ تب / پرش از خدمات) —
       الگوی رسمی React: تنظیم state هنگام رندر با مقایسه مقدار قبلی، بدون effect */
   const [seenInitial, setSeenInitial] = useState<DashboardTab>(initialTab);
   if (initialTab !== seenInitial) {
@@ -305,10 +323,11 @@ export default function DashboardView({
     setTab(initialTab === "loans-installments" ? "loans" : initialTab);
     setLoansSub(initialTab === "loans-installments" ? "installments" : "request");
   }
+  /** جلسه ۶۶ — ترتیب سوایپ این نمونه (پیش‌فرض‌های ماژول) */
+  const dashOrder = swipeOrder ?? (embedded ? SWIPE_ORDER_EMBEDDED : SWIPE_ORDER_STANDALONE);
   /** تغییر بخش داخل خود داشبورد (مربع‌ها / سوایپ / تب‌های مستقل) + گزارش به والد */
   function changeTab(next: DashboardTab) {
-    const order = embedded ? SWIPE_ORDER_EMBEDDED : SWIPE_ORDER_STANDALONE;
-    setNavDir(order.indexOf(swipeKey(next)) >= order.indexOf(swipeKey(tab)) ? "next" : "prev");
+    setNavDir(dashOrder.indexOf(swipeKey(next)) >= dashOrder.indexOf(swipeKey(tab)) ? "next" : "prev");
     // جلسه ۵۴ — حالت مستقل: هر جابه‌جایی بخش یک «مرحله» است؛ در حالت تعبیه‌شده
     // پوستهٔ /mobile از طریق onTabChange خودش پشته می‌سازد
     if (!embedded) {
@@ -322,8 +341,7 @@ export default function DashboardView({
    *  در حالت تعبیه‌شده stopPropagation لازم است تا یک سوایپ، هم بخشِ داشبورد
    *  را عوض کند و هم به هندلر پوسته موبایل نشت کند و تب پوسته را جلو نزند. */
   function stepDash(delta: 1 | -1) {
-    const order = embedded ? SWIPE_ORDER_EMBEDDED : SWIPE_ORDER_STANDALONE;
-    const next = order[order.indexOf(swipeKey(tab)) + delta];
+    const next = dashOrder[dashOrder.indexOf(swipeKey(tab)) + delta];
     if (!next) return;
     changeTab(next);
   }
@@ -981,14 +999,15 @@ export default function DashboardView({
           (navDir === "prev" ? " page-in-prev" : " page-in-next")
         }
       >
-        {/* دکمه بازگشت به خانه مربع‌ها — وقتی یک سر فصل به صورت مستقل باز شده
-            (چه از مربع‌های خانه، چه از خدمات/اکشن‌های سریع) */}
-        {embedded && tab !== "tiles" && onBack && (
+        {/* دکمه بازگشت به ریشهٔ تب والد (خانه یا خدمات) — وقتی یک سر فصل به صورت
+            مستقل باز شده (چه از مربع‌های خدمات، چه از یادآوری‌های خانه یا
+            اکشن‌های سریع گزارش) — جلسه ۶۶: ریشهٔ جدید "shortcuts" هم بدون دکمه */}
+        {embedded && tab !== "tiles" && tab !== "shortcuts" && onBack && (
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onBack}
-              aria-label="بازگشت به خانه"
+              aria-label="بازگشت"
               className="clay-press grid size-10 place-items-center rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
             >
               <ClayIcon name="chevron-right" size={24} ghost ghostColor="#334155" />
@@ -1000,14 +1019,25 @@ export default function DashboardView({
         )}
         {tab === "tiles" && (
           <section className="space-y-4">
-            {/* جلسه ۶۰ — بازطراحی خانهٔ یوزر طبق طراحی PDF کاربر:
-                ۱) بنر خوش‌آمدگویی با تصویر سه‌بعدی (گوشی + سپر + برگ‌ها) */}
-            <div className="relative overflow-hidden rounded-3xl shadow-md shadow-primary-900/20">
-              <img src="/hero-banner.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-              <div aria-hidden className="absolute inset-0 bg-gradient-to-l from-primary-950/80 via-primary-900/35 to-transparent" />
-              <div className="relative px-4 py-6 text-white">
-                <p className="text-base font-bold drop-shadow-sm">سلام {firstName} عزیز</p>
-                <p className="mt-1 text-[11px] text-white/85">به فَم بانک خوش آمدید</p>
+            {/* جلسه ۶۶ — بازطراحی خانهٔ یوزر به درخواست کاربر:
+                ناحیهٔ بالا با گرادیان برند؛ «فقط در دایره‌ی بالا سمت راست آرم
+                فم بانک» — لوگو داخل دایره در سمت راست (اولین فرزند RTL) و
+                زنگولهٔ اعلان‌ها سمت چپ؛ آدمک/نوار بالایی قبلی پوسته کامل حذف
+                شده (جلسه ۶۶) و ساعت زنده هم زیر خوش‌آمد می‌نشیند */}
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-primary-700 via-primary-600 to-primary-500 px-4 py-4 text-white shadow-lg shadow-primary-800/25">
+              <div aria-hidden className="pointer-events-none absolute -top-10 left-2 size-36 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.30), transparent)" }} />
+              <div aria-hidden className="pointer-events-none absolute -bottom-14 right-6 size-36 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.25), transparent)" }} />
+              <div aria-hidden className="pointer-events-none absolute -top-6 right-1/3 size-24 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(186,230,253,0.18), transparent)" }} />
+              <div className="relative flex items-center gap-3">
+                <HouseLogo size={54} shape="circle" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-bold leading-6 drop-shadow-sm">سلام {firstName} عزیز</p>
+                  <p className="mt-0.5 text-[11px] text-white/85">به فَم بانک خوش آمدید</p>
+                </div>
+                <MemberBell />
+              </div>
+              <div className="relative mt-2 flex justify-start">
+                <LiveClock light />
               </div>
             </div>
 
@@ -1052,35 +1082,9 @@ export default function DashboardView({
               </div>
             </div>
 
-            {/* ۴) مربع‌های سر فصل‌ها — رفتار لمس مستقیم بدون تغییر (جلسه ۵۹:
-                شبکه جمع‌وجور max-w و آیکون ۴۴ حفظ شد) */}
-            <div className="mx-auto grid w-full max-w-[21rem] grid-cols-2 gap-3">
-              {HOME_TILES.map((t) => {
-                const [toneA, toneB] = toneForIcon(t.icon);
-                // جلسه ۳۸: نقطهٔ هشدار روی مربع سهام/تسهیلات وقتی یادآوری فعال است
-                const dot = tileDot(t.key);
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => changeTab(t.key)}
-                    style={{ backgroundImage: `linear-gradient(145deg, ${toneA}33 0%, ${toneB}1a 55%, transparent 100%)` }}
-                    className="clay-press relative flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl border border-zinc-200/70 bg-white shadow-md shadow-primary-900/5 transition hover:border-primary-300 hover:shadow-lg hover:shadow-primary-900/10 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-primary-700"
-                  >
-                    {dot && (
-                      <span
-                        aria-label="یادآوری فعال"
-                        className={`absolute left-3 top-3 size-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950 ${
-                          dot === "danger" ? "animate-pulse bg-red-500" : "bg-amber-400"
-                        }`}
-                      />
-                    )}
-                    <ClayIcon name={t.icon} size={44} />
-                    <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* جلسه ۶۶ — مربع‌های سر فصل‌ها از خانهٔ یوزر به تب «خدمات» منتقل شدند
+                (نمای shortcuts)؛ خانه فقط ناحیهٔ بالا + موجودی + آمار + یادآوری +
+                فعالیت‌ها را نگه می‌دارد */}
 
             {/* جلسه ۴۰ — کارت‌های یادآوری صفحهٔ اصلی: فقط ۵ روز قبل از سررسید؛
                 با دکمهٔ بستن — بعد از بستن، یادآوری فقط در بخش مربوطه دیده می‌شود */}
@@ -1157,20 +1161,56 @@ export default function DashboardView({
                 })}
               </div>
             </div>
+          </section>
+        )}
+        {/* جلسه ۶۶ — ریشهٔ تب «خدمات» برای عضو: فقط همان ۴ مربع سر فصل‌ها
+            (سهام / تسهیلات / واریز / متفرقه) به درخواست کاربر: «صفحه اول خدمات
+            باشه که شامل صفحه اول الان باشد البته فقط همون ۴ آیکون باشد» —
+            لمس هر مربع مستقیم همان بخش را باز می‌کند و برگشت به همین گرید
+            می‌آید؛ نقطهٔ هشدار یادآوری (جلسه ۳۸) حفظ شده */}
+        {tab === "shortcuts" && (
+          <section className="space-y-4">
+            <div className="mx-auto grid w-full max-w-[21rem] grid-cols-2 gap-3">
+              {HOME_TILES.map((t) => {
+                const [toneA, toneB] = toneForIcon(t.icon);
+                // جلسه ۳۸: نقطهٔ هشدار روی مربع سهام/تسهیلات وقتی یادآوری فعال است
+                const dot = tileDot(t.key);
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => changeTab(t.key)}
+                    style={{ backgroundImage: `linear-gradient(145deg, ${toneA}33 0%, ${toneB}1a 55%, transparent 100%)` }}
+                    className="clay-press relative flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl border border-zinc-200/70 bg-white shadow-md shadow-primary-900/5 transition hover:border-primary-300 hover:shadow-lg hover:shadow-primary-900/10 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-primary-700"
+                  >
+                    {dot && (
+                      <span
+                        aria-label="یادآوری فعال"
+                        className={`absolute left-3 top-3 size-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950 ${
+                          dot === "danger" ? "animate-pulse bg-red-500" : "bg-amber-400"
+                        }`}
+                      />
+                    )}
+                    <ClayIcon name={t.icon} size={44} />
+                    <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
             <p className="text-center text-[11px] leading-6 text-zinc-400">
               برای هر بخش فقط مربع آن را لمس کنید تا مستقیم وارد همان بخش شوید.
             </p>
           </section>
         )}
-        {tab !== "tiles" && notice && (
+        {tab !== "tiles" && tab !== "shortcuts" && notice && (
           <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
             {notice}
           </p>
         )}
-        {tab !== "tiles" && error && !shareModal && !payModal && (
+        {tab !== "tiles" && tab !== "shortcuts" && error && !shareModal && !payModal && (
           <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
         )}
-        {tab !== "tiles" && loading && <p className="text-sm text-zinc-500">در حال دریافت اطلاعات…</p>}
+        {tab !== "tiles" && tab !== "shortcuts" && loading && <p className="text-sm text-zinc-500">در حال دریافت اطلاعات…</p>}
         {!loading && !member && (
           <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
             حساب شما هنوز به عضوی از بانک متصل نشده است؛ با مدیر تماس بگیرید.

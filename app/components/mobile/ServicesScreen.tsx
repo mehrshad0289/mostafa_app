@@ -3,19 +3,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ClayIcon, { toneForIcon, type ClayIconName } from "./ClayIcon";
+import HouseLogo from "./HouseLogo";
 import ServiceDetailScreen from "./ServiceDetailScreen";
 import type { SettingsSection } from "./nav";
 import { useBackHandler } from "./backGuard";
 import type { PublicUser } from "@/lib/db";
 
 /**
- * اسلاید «خدمات» — جلسه ۵۲ به درخواست کاربر:
+ * اسلاید «خدمات» (مدیر) / «بیشتر» (عضو) — جلسه ۵۲ به درخواست کاربر:
  * ۱) صفحهٔ «تنظیمات» حذف شد و همهٔ آیتم‌هایش به‌صورت مربع در همین گرید آمد؛
  * ۲) بدون دوتیکه‌سازی و بدون عنوان گروه — همهٔ مربع‌ها در یک گرید تخت؛
  * ۳) «حساب‌های واریز» به «اطلاعات واریز» تغییر نام داد؛
- * ۴) «پرداخت سهام» و «تسهیلات» حذف شدند (در صفحهٔ خانه موجودند).
+ * ۴) «پرداخت سهام» و «تسهیلات» حذف شدند (از جلسه ۶۶ در تب «خدمات» عضو هستند).
  * لمس هر مربع جزئیات همان بخش را باز می‌کند (ServiceDetailScreen) و
  * مربع «خروج از حساب» مودال تأیید خروج را باز می‌کند.
+ * جلسه ۶۶ (به درخواست کاربر): برای عضو بالای این صفحه یک مستطیل یک‌تیکهٔ
+ * برند (آرم فم بانک روی زمینهٔ سرمه‌ای گرادیانی، هم‌رنگ لوگو) اضافه شد تا
+ * پس از حذف نوار بالایی پوسته، هویت برند در تب «بیشتر» هم دیده شود.
  */
 
 type ServiceTile = {
@@ -101,6 +105,26 @@ export default function ServicesScreen({ me, section, onSectionChange }: Service
   /* ---------- گرید تخت مربع‌های خدمات ---------- */
   return (
     <div className="space-y-5 px-4 pt-4">
+      {/* جلسه ۶۶ — مستطیل یک‌تیکهٔ برند فم بانک (فقط عضو / تب «بیشتر»):
+          زمینهٔ گرادیان سرمه‌ای همان لوگو + لوگوی مربعی در راست + نام برند */}
+      {!isAdmin && (
+        <div
+          className="relative overflow-hidden rounded-3xl px-4 py-5 text-white shadow-lg shadow-primary-950/30"
+          style={{ background: "linear-gradient(140deg, #212F5A 0%, #0F1B3D 78%)" }}
+        >
+          <div aria-hidden className="pointer-events-none absolute -top-10 left-6 size-32 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.22), transparent)" }} />
+          <div aria-hidden className="pointer-events-none absolute -bottom-12 right-10 size-32 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.16), transparent)" }} />
+          <div className="relative flex items-center gap-3.5">
+            <HouseLogo size={58} />
+            <div className="min-w-0">
+              <p className="text-lg font-black leading-7">فَم بانک</p>
+              <p dir="ltr" className="mt-0.5 text-right text-[11px] font-medium tracking-wide text-white/60">
+                Fam Bank
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-4 gap-2.5">
         {tiles.map((tile) => {
           const [toneA, toneB] = tile.tone ?? toneForIcon(tile.icon);

@@ -7,7 +7,6 @@ import Link from "next/link";
 import ClayIcon from "@/app/components/mobile/ClayIcon";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
 import LiveClock from "@/app/components/mobile/LiveClock";
-import MemberBell from "@/app/components/mobile/MemberBell";
 import { useBackGuardRoot, useBackHandler } from "@/app/components/mobile/backGuard";
 import BottomNav, { type MobileTab } from "@/app/components/mobile/BottomNav";
 import DashboardView, { type DashboardTab } from "@/app/components/DashboardView";
@@ -20,8 +19,17 @@ import { isWithdrawType } from "@/lib/deposit-types";
 import type { BankDeposit, PublicUser } from "@/lib/db";
 
 /** ترتیب تب‌های پوسته برای ناوبری کشویی و جهت انیمیشن — RTL: راست = بعدی (جلسه ۳۹)
- *  جلسه ۵۲: ۳ تب به ترتیب درخواست کاربر — خانه، تراکنش‌ها، خدمات (تنظیمات حذف شد) */
-const TAB_ORDER: MobileTab[] = ["home", "transactions", "services"];
+ *  جلسه ۵۲: ۳ تب به ترتیب درخواست کاربر — خانه، تراکنش‌ها، خدمات (تنظیمات حذف شد)
+ *  جلسه ۶۶ (به درخواست کاربر، لایه یوزر): نوار پایین عضو ۴ آیتمی شد — خدمات
+ *  (اول)، خانه، گزارش (همان تراکنش‌ها)، بیشتر (همان گرید خدمات)؛ مدیر با همان
+ *  ترتیب قبلی می‌ماند. ترتیب آرایه = ترتیب دیداری راست‌به‌چپ. */
+const TAB_ORDER_MEMBER: MobileTab[] = ["services", "home", "transactions", "more"];
+const TAB_ORDER_ADMIN: MobileTab[] = ["home", "transactions", "services"];
+
+/** جلسه ۶۶ — ترتیب سوایپ داخل داشبورد برای دو نمونهٔ تعبیه‌شده: نمونهٔ تب
+ *  «خانه» از نمای tiles و نمونهٔ تب «خدمات» از نمای shortcuts شروع می‌شود */
+const DASH_ORDER_HOME: DashboardTab[] = ["tiles", "shares", "loans", "deposit", "misc"];
+const DASH_ORDER_SERVICES: DashboardTab[] = ["shortcuts", "shares", "loans", "deposit", "misc"];
 
 /** جلسه ۵۳ — نوع پرش مستقیم به فرم پرداخت از اکشن‌های سریع تراکنش‌ها */
 type OpenPaymentKind = "share" | "installment";
@@ -31,37 +39,40 @@ type OpenPaymentKind = "share" | "installment";
 type ShellSnapshot = {
   active: MobileTab;
   dashView: DashboardTab;
+  serviceDash: DashboardTab;
   serviceSection: SettingsSection | null;
 };
 
 /**
- * پوسته موبایل فَم بانک — هدر برند (لوگوی خانه سه‌بعدی + فَم بانک + Fam Bank
- * + روز/تاریخ/ساعت زنده) + نوار ناوبری پایین با ۳ آیتم به ترتیب
- * (خانه، تراکنش‌ها، خدمات) — جلسه ۵۲: تب «تنظیمات» حذف شد و همهٔ آیتم‌هایش
- * مربع‌های گرید «خدمات» شدند؛ «مدیریت کاربران» از لایه یوزر حذف شد
- * (جلسه ۲۷) و مدیریت کاربران فقط در پنل ادمین است.
- * جلسه ۵۷ (به درخواست کاربر، اصلاح درخواست جلسه ۵۶): نوار ناوبری پایین در
- * همهٔ تب‌ها برگشت و در عوض در لایه یوزرِ تب «تراکنش‌ها» نوار بالای ثابت
- * (هدر برند + ساعت زنده) حذف می‌شود — فقط همان تب و فقط برای عضو
- * (مدیر هدر را در همهٔ تب‌ها دارد؛ برگشت به هدر با خروج از همان تب).
- * تب «خانه» برای عضو = شبکه مربع‌های سر فصل‌ها؛ هر سر فصل «یک‌تیکه» و لمسش
- * مستقیم همان بخش را باز می‌کند (بدون واسط داشبورد کلی) — جلسه ۲۶ مرحله ۲.
- * جلسه ۳۷: زنگوله اعلان‌های عضو در هدر + رنگ برند آبی آسمانی (به‌جای فیروزه‌ای)
- * + آواتار پروفایل هم‌رنگ آیکون سورمه‌ای.
+ * پوسته موبایل فَم بانک — جلسه ۶۶ (به درخواست کاربر، لایه یوزر):
+ * «کلا نوار بالایی که الان هست حذف کن» — هدر برند (لوگو + ساعت + زنگوله +
+ * آواتار «شخص») کامل حذف شد؛ برندینگ حالا داخل خود صفحه‌هاست (خانه: دایرهٔ
+ * لوگو بالا-راست + زنگوله؛ بیشتر: مستطیل یک‌تیکهٔ برند). نوار پایین عضو ۴
+ * آیتمی است به ترتیب خدمات ← خانه ← گزارش ← بیشتر؛ «گزارش» همان صفحهٔ
+ * تراکنش‌های قبلی است (فقط برچسب) و «بیشتر» همان گرید خدمات قبلی؛ تب
+ * «خدمات» = فقط ۴ مربع سر فصل‌ها (سهام/تسهیلات/واریز/متفرقه) که هر کدام
+ * مستقیم بخش خودش را باز می‌کنند. تب «خانه» عضو = نمای جدید DashboardView
+ * (tiles). مدیر با ساختار قبلی (خانه/تراکنش‌ها/خدمات + هدرِ حذف‌شده و
+ * ساعت زندهٔ داخل هیرو) می‌ماند تا تغییر دقیقاً «برای یوزر» باشد.
+ * «مدیریت کاربران» از لایه یوزر حذف شده (جلسه ۲۷) و فقط در پنل ادمین است.
+ * جلسه ۵۴ — دکمهٔ برگشت گوشی به مرحلهٔ قبلی برمی‌گردد؛ در ریشه فقط هشدار
+ * خروج می‌آید.
  */
 
 export default function MobileAppPage() {
   const router = useRouter();
   const [me, setMe] = useState<PublicUser | null | undefined>(undefined);
   const [active, setActive] = useState<MobileTab>("home");
-  /** نمای خانه عضو: "tiles" = مربع‌های سر فصل‌ها؛ بقیه = بخش باز با دکمه بازگشت */
+  /** نمای خانه عضو: "tiles" = خانهٔ جدید (جلسه ۶۶)؛ بقیه = بخش باز با دکمه بازگشت */
   const [dashView, setDashView] = useState<DashboardTab>("tiles");
-  /** جلسه ۵۳ — پرش مستقیم به فرم پرداخت (سهام/قسط) از اکشن‌های سریع تراکنش‌ها؛
-   *  فقط همراه dashView معنادار است و هر goHomeTab دوباره مقدارش را می‌گذارد */
+  /** جلسه ۶۶ — نمای تب «خدمات» عضو: "shortcuts" = گرید ۴ مربع؛ بقیه = بخش باز */
+  const [serviceDash, setServiceDash] = useState<DashboardTab>("shortcuts");
+  /** جلسه ۵۳ — پرش مستقیم به فرم پرداخت (سهام/قسط) از اکشن‌های سریع گزارش؛
+   *  فقط همراه dashView/serviceDash معنادار است و هر پرش/بازگشت ریشه پاکش می‌کند */
   const [homeOpenPayment, setHomeOpenPayment] = useState<OpenPaymentKind | undefined>(undefined);
-  /** کلید remount داشبورد برای refresh داده بعد از پرش از خدمات/تراکنش‌ها */
-  const [homeKey, setHomeKey] = useState(0);
-  /** بخش باز خدمات (وقتی از پرش ناوبری یا مربع خدمات به جزئیات می‌رویم) */
+  /** کلید remount داشبورد برای refresh داده بعد از پرش از گزارش/خدمات */
+  const [dashKey, setDashKey] = useState(0);
+  /** بخش باز خدمات/بیشتر (ServiceDetailScreen — گرید تنظیمات) */
   const [serviceSection, setServiceSection] = useState<SettingsSection | null>(null);
   /** جهت آخرین جابه‌جایی صفحه برای انیمیشن ورود کشویی (جلسه ۳۹) */
   const [navDir, setNavDir] = useState<"next" | "prev">("next");
@@ -74,12 +85,9 @@ export default function MobileAppPage() {
   /** نقش کاربر — قبل از اولین render معلوم نیست؛ false موقتی است */
   const isAdmin = me?.role === "admin";
 
-  /** جلسه ۵۷ (به درخواست کاربر، اصلاح جلسه ۵۶): نوار پایین در همهٔ تب‌ها
-   *  برگشت و در عوض در لایه یوزرِ تب «تراکنش‌ها» نوار بالای ثابت (هدر برند +
-   *  ساعت + زنگوله) حذف می‌شود — فقط همان تب و فقط برای عضو؛ مدیر هدر را
-   *  در همهٔ تب‌ها دارد. برگشت به هدر با خروج از همان تب (نوار پایین، دکمهٔ
-   *  برگشت گوشی یا کشیدن انگشت) */
-  const hideHeader = !isAdmin && active === "transactions";
+  /** جلسه ۶۶ — صفحهٔ اول اپ: عضو با تب «خدمات» بالا می‌آید (درخواست کاربر:
+   *  «صفحه اول خدمات باشه») و مدیر با «خانه» — تنظیم داخل پاسخ fetch تا
+   *  قانون react-hooks/set-state-in-effect رعایت شود (الگوی جلسه ۳۸) */
 
   /** جلسه ۵۴ — ریشهٔ گارد برگشت: نشانگر history + رویداد popstate؛
  *  در ریشه (هیچ مرحلهٔ قبلی نبود) فقط هشدار خروج می‌آید و خروج واقعی
@@ -93,10 +101,10 @@ export default function MobileAppPage() {
   /** ثبت «مرحلهٔ» فعلی در پشته — قبل از هر جابه‌جایی داخلی صدا می‌شود؛
    *  مرحلهٔ تکراریِ پشت سر هم دوبار ثبت نمی‌شود */
   function pushSnapshot() {
-    const cur: ShellSnapshot = { active, dashView, serviceSection };
+    const cur: ShellSnapshot = { active, dashView, serviceDash, serviceSection };
     setSnapshots((s) => {
       const last = s[s.length - 1];
-      if (last && last.active === cur.active && last.dashView === cur.dashView && last.serviceSection === cur.serviceSection) {
+      if (last && last.active === cur.active && last.dashView === cur.dashView && last.serviceDash === cur.serviceDash && last.serviceSection === cur.serviceSection) {
         return s;
       }
       return [...s.slice(-29), cur];
@@ -111,13 +119,18 @@ export default function MobileAppPage() {
     setSnapshots((all) => all.slice(0, -1));
     setNavDir("prev");
     if (prev.active === "home" && !isAdmin) {
-      // بازگرداندن بخش قبلی داشبورد بدون remount (سینک initialTab);
+      // بازگرداندن نمای قبلی خانه بدون remount (سینک initialTab)؛
       // پرش خودکار پرداخت در حالت برگشت معنا ندارد
       setHomeOpenPayment(undefined);
       setDashView(prev.dashView);
       setActive("home");
+    } else if (prev.active === "services" && !isAdmin) {
+      // جلسه ۶۶ — بازگرداندن نمای قبلی تب «خدمات» عضو (گرید ۴ مربع یا بخش)
+      setHomeOpenPayment(undefined);
+      setServiceDash(prev.serviceDash);
+      setActive("services");
     } else {
-      if (prev.active === "services") setServiceSection(prev.serviceSection);
+      if (prev.active === "services" || prev.active === "more") setServiceSection(prev.serviceSection);
       setActive(prev.active);
     }
     return true;
@@ -130,6 +143,8 @@ export default function MobileAppPage() {
       .then((d: { user: PublicUser | null }) => {
         if (!alive) return;
         setMe(d.user ?? null);
+        // جلسه ۶۶ — تب اول نقش‌محور: عضو → خدمات، مدیر → خانه
+        if (d.user) setActive(d.user.role === "admin" ? "home" : "services");
       })
       .catch(() => {
         if (alive) setMe(null);
@@ -143,33 +158,55 @@ export default function MobileAppPage() {
     if (me === null) router.replace("/login");
   }, [me, router]);
 
-  /** باز کردن مستقیم یک سر فصل داشبورد (از خدمات/اکشن‌های سریع) — یک‌تیکه.
-   *  جلسه ۵۳: openPayment = بعد از لود داده، فرم پرداخت همان نوع برای اولین
-   *  پرداخت در دسترس خودکار باز می‌شود (موجودی برای بازگشت به مربع‌ها پاک می‌شود) */
-  function goHomeTab(tab: DashboardTab, openPayment?: OpenPaymentKind) {
-    if (active !== "home") setNavDir("prev"); // خانه در RTL اولین صفحه است (از راست وارد می‌شود)
+  /** جلسه ۶۶ — باز کردن مستقیم یک سر فصل داشبورد داخل تب «خدمات» عضو
+   *  (از اکشن‌های سریع گزارش) — یک‌تیکه. جلسه ۵۳: openPayment = بعد از لود
+   *  داده، فرم پرداخت همان نوع برای اولین پرداخت در دسترس خودکار باز می‌شود */
+  function goServiceDash(tab: DashboardTab, openPayment?: OpenPaymentKind) {
+    if (active !== "services") setNavDir("prev"); // خدمات در RTL اولین صفحه است (از راست وارد می‌شود)
     pushSnapshot(); // جلسه ۵۴ — برگشت گوشی به همین مرحله برمی‌گردد
-    setDashView(tab);
+    setServiceDash(tab);
     setHomeOpenPayment(openPayment);
-    setHomeKey((k) => k + 1);
+    setDashKey((k) => k + 1);
+    setActive("services");
+  }
+
+  /** جلسه ۶۶ — ورود/بازگشت به ریشهٔ خانهٔ یوزر (نمای tiles) — لمس «خانه» در
+   *  نوار پایین همیشه به خود خانه برمی‌گردد */
+  function goHomeRoot() {
+    if (active !== "home") setNavDir("prev");
+    pushSnapshot();
+    setDashView("tiles");
+    setHomeOpenPayment(undefined);
     setActive("home");
   }
 
-  /** تغییر تب پوسته با جهت انیمیشن کشویی — ترتیب RTL (جلسه ۳۹) */
+  /** جلسه ۶۶ — ورود/بازگشت به ریشهٔ تب «خدمات» عضو (گرید ۴ مربع) */
+  function goServicesRoot() {
+    if (active !== "services") setNavDir("next");
+    pushSnapshot();
+    setServiceDash("shortcuts");
+    setHomeOpenPayment(undefined);
+    setDashKey((k) => k + 1);
+    setActive("services");
+  }
+
+  /** تغییر تب پوسته با جهت انیمیشن کشویی — ترتیب RTL (جلسه ۳۹؛ جلسه ۶۶ نقش‌محور) */
   function goTab(t: MobileTab) {
     if (t === active) return;
     pushSnapshot(); // جلسه ۵۴
-    setNavDir(TAB_ORDER.indexOf(t) >= TAB_ORDER.indexOf(active) ? "next" : "prev");
+    const order = isAdmin ? TAB_ORDER_ADMIN : TAB_ORDER_MEMBER;
+    setNavDir(order.indexOf(t) >= order.indexOf(active) ? "next" : "prev");
     setActive(t);
   }
 
   /** سوایپ افقی بین تب‌های پوسته — RTL: کشیدن به راست = بعدی (جلسه ۳۹) */
   function stepShell(delta: 1 | -1) {
-    const next = TAB_ORDER[TAB_ORDER.indexOf(active) + delta];
+    const order = isAdmin ? TAB_ORDER_ADMIN : TAB_ORDER_MEMBER;
+    const next = order[order.indexOf(active) + delta];
     if (!next) return;
     pushSnapshot(); // جلسه ۵۴
     if (next === "home" && !isAdmin) {
-      goHomeTab("tiles"); // خانه عضو همیشه از مربع‌های سر فصل‌ها شروع می‌شود
+      goHomeRoot(); // خانهٔ عضو همیشه از نمای tiles شروع می‌شود
     } else {
       setNavDir(delta === 1 ? "next" : "prev");
       setActive(next);
@@ -181,15 +218,29 @@ export default function MobileAppPage() {
     onSwipePrev: () => stepShell(-1),
   });
 
-  /** قرارداد ناوبری مشترک همه اسلایدها */
+  /** قرارداد ناوبری مشترک همه اسلایدها — جلسه ۶۶: برای عضو بخش‌های داشبورد
+   *  (dashboardTab) داخل تب «خدمات» باز می‌شوند و گرید تنظیمات در تب «بیشتر» */
   function navigate(target: NavTarget) {
     if (target.tab === "home") {
-      goHomeTab(target.dashboardTab ?? "tiles", target.openPayment);
+      if (!isAdmin) {
+        // بخش‌های سهام/تسهیلات/واریز/متفرقه از جلسه ۶۶ در تب «خدمات» هستند
+        goServiceDash(target.dashboardTab ?? "shortcuts", target.openPayment);
+      } else {
+        goTab("home");
+      }
       return;
     }
-    if (target.tab === "services") {
+    if (target.tab === "services" && !isAdmin && target.dashboardTab) {
+      goServiceDash(target.dashboardTab, target.openPayment);
+      return;
+    }
+    if (target.tab === "services" || target.tab === "more") {
+      const order = isAdmin ? TAB_ORDER_ADMIN : TAB_ORDER_MEMBER;
+      if (active !== target.tab) {
+        setNavDir(order.indexOf(target.tab) >= order.indexOf(active) ? "next" : "prev");
+      }
       pushSnapshot(); // جلسه ۵۴ — برگشت گوشی به مرحلهٔ قبل برمی‌گردد
-      setServiceSection(target.section ?? null);
+      if ("section" in target) setServiceSection(target.section ?? null);
     }
     setActive(target.tab);
   }
@@ -208,74 +259,15 @@ export default function MobileAppPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-black dark:text-zinc-50">
-      {/* هدر برند — آبی آسمانی برند (جلسه ۳۷ به درخواست کاربر: «رنگ آبی فیروزه‌ای رو
-          به رنگ آبی آسمانی تغییر بده») با درخشش آبی هماهنگ با لوگو (جلسه ۳۲):
-          لوگوی خانه سه‌بعدی + فَم بانک + Fam Bank + روز/تاریخ/ساعت زنده + زنگوله
-          اعلان‌های عضو (جلسه ۳۷). نشان نقش فقط برای «مدیر» نمایش داده می‌شود.
-          جلسه ۵۷ (به درخواست کاربر): این نوار بالا فقط در تب «تراکنش‌ها» لایه
-          یوزر حذف می‌شود (hideHeader) — در بقیهٔ تب‌ها و برای مدیر هست. */}
-      {!hideHeader && (
-      <header className="sticky top-0 z-30 overflow-hidden bg-gradient-to-bl from-primary-700 via-primary-600 to-primary-500 text-white shadow-lg shadow-primary-800/30">
-        {/* درخشش‌های تزئینی — جلسه ۳۵: radial-gradient به‌جای blur زنده؛ جلسه ۳۷: پالت آبی آسمانی */}
-        <div aria-hidden className="pointer-events-none absolute -top-12 left-2 size-44 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.25), transparent)" }} />
-        <div aria-hidden className="pointer-events-none absolute -bottom-16 right-8 size-40 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.25), transparent)" }} />
-        <div aria-hidden className="pointer-events-none absolute -top-8 right-1/3 size-28 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(186,230,253,0.15), transparent)" }} />
-        {/* جلسه ۴۸: فاصله عمودی ردیف اصلی هدر بیشتر شد تا فشردگی کمتر باشد */}
-        <div className="relative mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-4">
-          <div className="flex items-center gap-2.5">
-            <HouseLogo size={44} />
-            <div className="min-w-0">
-              <h1 className="text-[15px] font-bold leading-5">فَم بانک</h1>
-              <p dir="ltr" className="mt-0.5 text-right text-[10px] font-medium leading-3 tracking-wide text-white/55">
-                Fam Bank
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {!isAdmin && <MemberBell />}
-            {isAdmin && (
-              <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold text-white ring-1 ring-inset ring-white/25">
-                مدیر
-              </span>
-            )}
-            {/* جلسه ۴۱: آواتار پروفایل دقیقاً هم‌رنگ زمینهٔ لوگو شد (سمت راست
-                هدر) — همان گرادیان سرمه‌ایِ پس‌زمینهٔ HouseLogo
-                (#212F5A→#0F1B3D) — به درخواست کاربر. جلسه ۶۵: حرف اول نام داخل
-                آواتار حذف شد و گلیف سفید «شخص» جای آن نشست (به درخواست کاربر —
-                حرف لاتین بالا-چپ پنل یوزر) */}
-            <span
-              className="clay"
-              style={{ width: 38, height: 38, background: "linear-gradient(140deg, #212F5A 0%, #0F1B3D 78%)" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="relative z-10 size-4 text-white"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <circle cx="12" cy="8.4" r="3.6" />
-                <path d="M5 20c1-3.7 3.8-5.4 7-5.4s6 1.7 7 5.4" />
-              </svg>
-            </span>
-          </div>
-        </div>
-        {/* روز، تاریخ و ساعت زنده (جلسه ۲۷) — جلسه ۵۴: فاصلهٔ پایینی باز هم کمتر
-            شد (pb-2.5 → pb-1.5) تا خط جداکنندهٔ پایین هدر ثابتِ لایه یوزر بالاتر
-            بنشیند (دومین درخواستِ بالاتر رفتن؛ جلسه ۴۸ آن را پایین برده بود) */}
-        <div className="relative mx-auto flex max-w-md justify-center px-4 pb-1.5">
-          <LiveClock light />
-        </div>
-        <div className="relative h-[3px] bg-gradient-to-l from-sky-200 via-sky-300 to-primary-500" />
-      </header>
-      )}
+      {/* جلسه ۶۶ (به درخواست کاربر: «کلا نوار بالایی که الان هست حذف کن») —
+          هدر برند پوسته کامل حذف شد؛ برندینگ داخل خود صفحه‌هاست:
+          خانهٔ عضو = دایرهٔ لوگو بالا-راست + زنگوله (DashboardView)،
+          بیشتر عضو = مستطیل یک‌تیکهٔ برند (ServicesScreen)،
+          خانهٔ مدیر = هیرو با ساعت زنده (AdminMobileHome). */}
 
       {/* محتوای تب فعال — سوایپ افقی هم تب‌ها را عوض می‌کند (جلسه ۳۹)؛ هر تب با
-          کلید خودش remount می‌شود تا انیمیشن ورود کشویی پخش شود. جلسه ۵۷:
-          نوار پایین در همهٔ تب‌ها هست (برگشت طبق درخواست کاربر) — pb-28 برمی‌گردد */}
+          کلید خودش remount می‌شود تا انیمیشن ورود کشویی پخش شود.
+          نوار پایین در همهٔ تب‌ها هست — pb-28 */}
       <main className="mx-auto w-full max-w-md flex-1 pb-28" {...swipe}>
         <div key={active} className={navDir === "prev" ? "page-in-prev" : "page-in-next"}>
           {active === "home" &&
@@ -283,10 +275,11 @@ export default function MobileAppPage() {
               <AdminMobileHome />
             ) : (
               <DashboardView
-                key={homeKey}
+                key={dashKey}
                 embedded
                 initialTab={dashView}
                 initialOpenPayment={homeOpenPayment}
+                swipeOrder={DASH_ORDER_HOME}
                 onBack={() => {
                   pushSnapshot(); // جلسه ۵۴ — دکمهٔ بازگشت UI هم مرحله را ثبت می‌کند
                   setDashView("tiles");
@@ -298,13 +291,43 @@ export default function MobileAppPage() {
               />
             ))}
 
+          {active === "services" &&
+            (isAdmin ? (
+              <ServicesScreen
+                me={me}
+                section={serviceSection}
+                onSectionChange={(s: SettingsSection | null) => {
+                  pushSnapshot(); // جلسه ۵۴ — ورود/خروج جزئیات خدمات هم مرحله است
+                  setServiceSection(s);
+                }}
+              />
+            ) : (
+              // جلسه ۶۶ — تب «خدمات» عضو: گرید ۴ مربع (shortcuts) + بخش‌های داشبورد
+              <DashboardView
+                key={dashKey}
+                embedded
+                initialTab={serviceDash}
+                initialOpenPayment={homeOpenPayment}
+                swipeOrder={DASH_ORDER_SERVICES}
+                onBack={() => {
+                  pushSnapshot();
+                  setServiceDash("shortcuts");
+                }}
+                onTabChange={(t: DashboardTab) => {
+                  pushSnapshot();
+                  setServiceDash(t);
+                }}
+              />
+            ))}
+
           {active === "transactions" && <TransactionsScreen me={me} onNavigate={navigate} />}
-          {active === "services" && (
+          {active === "more" && !isAdmin && (
+            // جلسه ۶۶ — تب «بیشتر» عضو: همان گرید خدمات قبلی + مستطیل برند
             <ServicesScreen
               me={me}
               section={serviceSection}
               onSectionChange={(s: SettingsSection | null) => {
-                pushSnapshot(); // جلسه ۵۴ — ورود/خروج جزئیات خدمات هم مرحله است
+                pushSnapshot();
                 setServiceSection(s);
               }}
             />
@@ -312,16 +335,20 @@ export default function MobileAppPage() {
         </div>
       </main>
 
-      {/* جلسه ۵۷: نوار ناوبری پایین طبق درخواست کاربر در همهٔ تب‌ها برگشت —
-          حذف نوار بالا فقط مخصوص تب تراکنش‌های لایه یوزر بود */}
+      {/* جلسه ۶۶ — نوار پایین نقش‌محور: عضو ۴ آیتم (خدمات/خانه/گزارش/بیشتر)،
+          مدیر همان ۳ آیتم قبلی */}
       <BottomNav
         active={active}
+        isAdmin={isAdmin}
         onChange={(t) => {
-          // لمس «خانه» همیشه به مربع‌های سر فصل‌ها برمی‌گردد (حتی وسط یک بخش)؛
-          // اگر همین حالا آنجاییم remount لازم نیست
+          // لمس «خانه» و «خدمات» (عضو) همیشه به ریشهٔ همان تب برمی‌گردد
+          // (حتی وسط یک بخش)؛ اگر همین حالا آنجاییم کاری لازم نیست
           if (t === "home" && !isAdmin) {
             if (active === "home" && dashView === "tiles") return;
-            goHomeTab("tiles");
+            goHomeRoot();
+          } else if (t === "services" && !isAdmin) {
+            if (active === "services" && serviceDash === "shortcuts") return;
+            goServicesRoot();
           } else {
             goTab(t);
           }
@@ -539,6 +566,10 @@ function AdminMobileHome() {
         <div className="relative px-4 py-6 text-white">
           <p className="text-base font-bold drop-shadow-sm">سلام مدیر عزیز</p>
           <p className="mt-1 text-[11px] text-white/85">به سامانه فم بانک خوش آمدید</p>
+          {/* جلسه ۶۶ — ساعت زندهٔ روز/تاریخ از هدر حذف‌شدهٔ پوسته به هیرو منتقل شد */}
+          <div className="mt-2">
+            <LiveClock light />
+          </div>
           <p className="mt-3 text-[11px] text-white/80">موجودی بانک</p>
           <p className="mt-0.5 text-xl font-black tracking-tight drop-shadow-sm">
             {cash === null ? "…" : `${fa(cash)} تومان`}

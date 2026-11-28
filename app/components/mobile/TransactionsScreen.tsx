@@ -436,8 +436,10 @@ export default function TransactionsScreen({ me, onNavigate }: TransactionsScree
     : [
         // جلسه ۵۳: فقط دو اکشن به درخواست کاربر — لمس مستقیم فرم پرداخت همان نوع
         // برای اولین پرداخت در دسترس را باز می‌کند (openPayment در DashboardView)
-        { label: "پرداخت سهام", icon: "coins", target: { tab: "home", dashboardTab: "shares", openPayment: "share" } },
-        { label: "پرداخت قسط", icon: "calendar", target: { tab: "home", dashboardTab: "loans-installments", openPayment: "installment" } },
+        // جلسه ۶۶: بخش‌های سهام/تسهیلات حالا داخل تب «خدمات» باز می‌شوند
+        // (خانهٔ یوزر دیگر میزبان بخش‌ها نیست)
+        { label: "پرداخت سهام", icon: "coins", target: { tab: "services", dashboardTab: "shares", openPayment: "share" } },
+        { label: "پرداخت قسط", icon: "calendar", target: { tab: "services", dashboardTab: "loans-installments", openPayment: "installment" } },
       ];
 
   function openQuick(target: NavTarget | { href: string }) {
