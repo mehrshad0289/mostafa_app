@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import {
+  installmentStatuses,
+  interpretStoredDate,
   jalaliParts,
   loanPaid,
   loanRemaining,
@@ -70,7 +72,8 @@ const jalaliDateFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
 });
 
 function faDate(iso: string): string {
-  const date = iso ? new Date(iso) : null;
+  // جلسه ۷۸ — paidAtهای قدیمیِ خراب (میلادیِ سال ~۱۴۰۵) پیش از نمایش بازتفسیر شمسی می‌شوند
+  const date = interpretStoredDate(iso);
   if (!date || Number.isNaN(date.getTime())) return "—";
   return jalaliDateFmt.format(date);
 }
@@ -86,6 +89,8 @@ function isoToJalaliText(iso: string): string {
 
 type PaymentFormState = {
   loanId: string;
+  /** تعداد قسطی که با هم ثبت می‌شود (جلسه ۷۸ — یک قسط، دو قسط یا هر چند قسط) */
+  count: string;
   amount: string;
   paidAt: string;
   note: string;
@@ -204,13 +209,24 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
     setBusy(true);
     setError("");
     try {
+      // جلسه ۷۸ — ثبت هم‌زمان چند قسط: تعداد انتخابی روی اقساط پرداخت‌نشده اعمال و
+      // اگر یادداشت خالی باشد بازهٔ قسط‌ها در یادداشت پرداخت ثبت می‌شود
+      const count = Math.max(1, Math.floor(parseAmount(paymentForm.count || "1")));
+      const covered = installmentStatuses(loan)
+        .filter((inst) => !inst.paid)
+        .slice(0, count);
+      const note = paymentForm.note.trim()
+        ? paymentForm.note.trim()
+        : covered.length > 1
+          ? `پرداخت قسط ${faNum(covered[0].number)} تا ${faNum(covered[covered.length - 1].number)}`
+          : "";
       const response = await fetch(`/api/bank/loans/${loan.id}/payments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amount: parseAmount(paymentForm.amount),
           paidAt: paymentForm.paidAt.trim(),
-          note: paymentForm.note.trim(),
+          note,
         }),
       });
       const data = (await response.json()) as { error?: string };
@@ -277,9 +293,10 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
   const inputClass =
     "rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-800";
 
-  /** خلاصه وام‌ها: پرداخت‌شدهٔ وام‌های در جریان، تسویه‌شده‌ها و مانده کل */
+  /** خلاصه وام‌ها: «کل وام‌های پرداختی» = جمع کل بدهی وام‌های تسویه‌نشده (جلسه ۷۸)،
+   *  مانده بازپرداخت همان وام‌ها و جمع تسویه‌شده‌ها */
   const totals = useMemo(() => {
-    let inProgressPaid = 0;
+    let unsettledTotal = 0;
     let inProgressRemaining = 0;
     let inProgressCount = 0;
     let settledPaid = 0;
@@ -290,12 +307,12 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
         settledPaid += loanPaid(loan);
         settledCount += 1;
       } else {
-        inProgressPaid += loanPaid(loan);
+        unsettledTotal += Number(loan.totalAmount || 0);
         inProgressRemaining += loanRemaining(loan);
         inProgressCount += 1;
       }
     }
-    return { inProgressPaid, inProgressRemaining, inProgressCount, settledPaid, settledCount };
+    return { unsettledTotal, inProgressRemaining, inProgressCount, settledPaid, settledCount };
   }, [sorted]);
 
   return (
@@ -303,15 +320,15 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-2xl border border-primary-200 bg-primary-50/60 p-4 shadow-sm dark:border-primary-900 dark:bg-primary-950/40">
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            کل مبالغ وام پرداختی در جریان
+            کل وام‌های پرداختی
           </p>
           <p className="mt-1 text-lg font-bold text-primary-700 sm:text-xl dark:text-primary-300">
-            {toMoney(totals.inProgressPaid)}
+            {toMoney(totals.unsettledTotal)}
           </p>
           <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             {totals.inProgressCount > 0
-              ? `${faNum(totals.inProgressCount)} وام در جریان — مانده بازپرداخت: ${toMoney(totals.inProgressRemaining)}`
-              : "وام در جریانی وجود ندارد"}
+              ? `مجموع وام‌های هنوز تسویه‌نشده (${faNum(totals.inProgressCount)} وام در جریان) — مانده بازپرداخت: ${toMoney(totals.inProgressRemaining)}`
+              : "وام تسویه‌نشده‌ای وجود ندارد"}
           </p>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/40">
@@ -650,6 +667,25 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
           {filtered.map((loan) => {
             const paid = loanPaid(loan);
             const remaining = loanRemaining(loan);
+            // جلسه ۷۸ — اقساط پرداخت‌نشده برای ثبت هم‌زمان چند قسط
+            const unpaidInstallments = installmentStatuses(loan).filter(
+              (inst) => !inst.paid,
+            );
+            const selectedCount = paymentForm?.loanId === loan.id
+              ? Math.max(1, Math.floor(parseAmount(paymentForm.count || "1")))
+              : 1;
+            const coveredInstallments = unpaidInstallments.slice(0, selectedCount);
+            const coveredSum = coveredInstallments.reduce(
+              (sum, inst) => sum + inst.amount,
+              0,
+            );
+            const coveredLabel = coveredInstallments.length
+              ? coveredInstallments.length === 1
+                ? `قسط ${faNum(coveredInstallments[0].number)}`
+                : `قسط ${faNum(coveredInstallments[0].number)} تا ${faNum(
+                    coveredInstallments[coveredInstallments.length - 1].number,
+                  )}`
+              : "";
             return (
               <li
                 key={loan.id}
@@ -681,6 +717,7 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                       onClick={() =>
                         setPaymentForm({
                           loanId: loan.id,
+                          count: "1",
                           amount: "",
                           paidAt: "",
                           note: "",
@@ -763,33 +800,73 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                   <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
                     <h4 className="text-xs font-medium">ثبت پرداخت قسط</h4>
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <input
-                        inputMode="numeric"
-                        value={paymentForm.amount}
-                        onChange={(e) =>
-                          setPaymentForm({ ...paymentForm, amount: e.target.value })
-                        }
-                        placeholder="مبلغ (تومان)"
-                        className={`${inputClass} w-full`}
-                      />
-                      <input
-                        value={paymentForm.paidAt}
-                        onChange={(e) =>
-                          setPaymentForm({ ...paymentForm, paidAt: e.target.value })
-                        }
-                        placeholder="تاریخ ۱۴۰۵/۰۹/۰۵ (خالی = امروز)"
-                        dir="ltr"
-                        className={`${inputClass} w-full text-left`}
-                      />
-                      <input
-                        value={paymentForm.note}
-                        onChange={(e) =>
-                          setPaymentForm({ ...paymentForm, note: e.target.value })
-                        }
-                        placeholder="یادداشت پرداخت"
-                        className={`${inputClass} w-full`}
-                      />
+                      <label className="space-y-1 text-xs text-zinc-500">
+                        تعداد قسط
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={paymentForm.count}
+                          onChange={(e) => {
+                            const nextCount = Math.max(
+                              1,
+                              Math.floor(parseAmount(e.target.value) || 1),
+                            );
+                            setPaymentForm((prev) => {
+                              if (!prev) return prev;
+                              const covered = unpaidInstallments.slice(0, nextCount);
+                              const sum = covered.reduce(
+                                (acc, inst) => acc + inst.amount,
+                                0,
+                              );
+                              return {
+                                ...prev,
+                                count: String(nextCount),
+                                amount: sum > 0 ? String(sum) : prev.amount,
+                              };
+                            });
+                          }}
+                          className={`${inputClass} w-full`}
+                        />
+                      </label>
+                      <label className="space-y-1 text-xs text-zinc-500">
+                        مبلغ (تومان)
+                        <input
+                          inputMode="numeric"
+                          value={paymentForm.amount}
+                          onChange={(e) =>
+                            setPaymentForm({ ...paymentForm, amount: e.target.value })
+                          }
+                          placeholder="مبلغ (تومان)"
+                          className={`${inputClass} w-full`}
+                        />
+                      </label>
+                      <label className="space-y-1 text-xs text-zinc-500">
+                        تاریخ پرداخت شمسی
+                        <input
+                          value={paymentForm.paidAt}
+                          onChange={(e) =>
+                            setPaymentForm({ ...paymentForm, paidAt: e.target.value })
+                          }
+                          placeholder="۱۴۰۵/۰۹/۰۵ (خالی = امروز)"
+                          dir="ltr"
+                          className={`${inputClass} w-full text-left`}
+                        />
+                      </label>
                     </div>
+                    {unpaidInstallments.length === 0 ? (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        همهٔ اقساط این وام پرداخت شده است؛ مبلغ را دستی وارد کنید.
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {coveredLabel} از {faNum(loan.schedule.length)} قسط — جمع:{" "}
+                        {toMoney(coveredSum)}
+                        {selectedCount > coveredInstallments.length
+                          ? ` (فقط ${faNum(coveredInstallments.length)} قسط پرداخت‌نشده مانده)`
+                          : " — مبلغ با تغییر تعداد قسط خودکار پر می‌شود و قابل ویرایش است"}
+                      </p>
+                    )}
                     <JalaliCalendar
                       value={paymentForm.paidAt}
                       onChange={(iso) =>
@@ -799,6 +876,17 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                         })
                       }
                     />
+                    <label className="block space-y-1 text-xs text-zinc-500">
+                      یادداشت پرداخت
+                      <input
+                        value={paymentForm.note}
+                        onChange={(e) =>
+                          setPaymentForm({ ...paymentForm, note: e.target.value })
+                        }
+                        placeholder="خالی بماند برای چند قسط خودکار می‌شود «پرداخت قسط ۳ تا ۵»"
+                        className={`${inputClass} w-full`}
+                      />
+                    </label>
                     <div className="flex gap-2">
                       <button
                         type="button"

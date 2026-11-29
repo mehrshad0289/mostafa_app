@@ -26,18 +26,23 @@ export async function POST(request: Request, context: RouteContext) {
 
   let paidAt = new Date().toISOString();
   if (body.paidAt?.trim()) {
-    const direct = new Date(body.paidAt.trim());
-    if (!Number.isNaN(direct.getTime())) {
-      paidAt = direct.toISOString();
+    // جلسه ۷۸ — اول شمسی پارس می‌شود: new Date متن شمسی لاتین‌رقم (مثل 1405/09/05) را
+    // به‌اشتباه میلادیِ سال ۱۴۰۵ می‌پارسد و تاریخ ذخیره‌شده خرج می‌شود. jalaliToDate فقط
+    // الگوی عددی خالص با سال ۱۳۰۰..۱۵۰۰ را می‌گیرد؛ ISO میلادی (دارای T یا سال 20xx)
+    // به آن نمی‌خورد و مسیر new Date می‌رود.
+    const jalali = jalaliToDate(body.paidAt.trim());
+    if (jalali) {
+      paidAt = jalali.toISOString();
     } else {
-      const jalali = jalaliToDate(body.paidAt.trim());
-      if (!jalali) {
+      const direct = new Date(body.paidAt.trim());
+      if (!Number.isNaN(direct.getTime())) {
+        paidAt = direct.toISOString();
+      } else {
         return Response.json(
           { error: "تاریخ پرداخت معتبر نیست (میلادی ISO یا شمسی ۱۴۰۵/۰۸/۲۷)." },
           { status: 400 },
         );
       }
-      paidAt = jalali.toISOString();
     }
   }
 

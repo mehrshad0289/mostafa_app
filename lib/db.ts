@@ -10,7 +10,7 @@ import path from "path";
 import seed from "@/data/db.json";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "./supabase";
-import { bankUid, jalaliParts, jalaliToDate, loanRemaining, loanTotals, makeSchedule, normalizeDigits, parseSharePeriod, RECEIPT_MAX_CHARS } from "./bank";
+import { bankUid, interpretStoredDate, jalaliParts, jalaliToDate, loanRemaining, loanTotals, makeSchedule, normalizeDigits, parseSharePeriod, RECEIPT_MAX_CHARS } from "./bank";
 
 export { RECEIPT_MAX_CHARS };
 export type ItemKind = "general" | "haqiqi";
@@ -1158,6 +1158,21 @@ export async function deleteBankAuditEntries(
 
 export async function getBank(): Promise<BankDatabase> {
   const db = await readDb();
+  // جلسه ۷۸ — تعمیر در حافظهٔ paidAtهای خراب (متن شمسی که با new Date به میلادیِ
+  // سال ~۱۴۰۵ ذخیره شده)؛ بدون نوشتن در دیتابیس — با اولین عملیات بعدی خود به‌روز می‌شود
+  db.bank.loans = db.bank.loans.map((loan) => {
+    if (!loan.payments?.length) return loan;
+    let changed = false;
+    const payments = loan.payments.map((p) => {
+      const fixed = interpretStoredDate(p.paidAt);
+      if (!fixed) return p;
+      const iso = fixed.toISOString();
+      if (iso === p.paidAt) return p;
+      changed = true;
+      return { ...p, paidAt: iso };
+    });
+    return changed ? { ...loan, payments } : loan;
+  });
   return db.bank;
 }
 

@@ -143,6 +143,26 @@ export function jalaliToDate(input: string, time = "12:00"): Date | null {
   return gregorian;
 }
 
+/**
+ * جلسه ۷۸ — بازتفسیر تاریخ ذخیره‌شده: برخی پرداخت‌های قدیمی به‌اشتباه با «new Date» روی متن
+ * شمسی (مثل 1405/09/05) به‌صورت میلادیِ سال ~۱۴۰۵ ذخیره شده‌اند؛ چون سال میلادیِ داده واقعی
+ * هرگز در بازه ۱۳۰۰..۱۵۰۰ نیست، اگر سال رکورد در این بازه باشد یعنی همان تاریخ شمسیِ مقصود
+ * است و اجزای سال/ماه/روز آن به‌صورت شمسی بازتفسیر و به تاریخ درست میلادی تبدیل می‌شود.
+ */
+export function interpretStoredDate(value: string): Date | null {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getFullYear();
+  if (year >= 1300 && year <= 1500) {
+    const fixed = jalaliToGregorian(year, date.getMonth() + 1, date.getDate());
+    if (fixed) {
+      fixed.setHours(date.getHours(), date.getMinutes(), date.getSeconds(), 0);
+      return fixed;
+    }
+  }
+  return date;
+}
+
 /** تعداد روزهای ماه شمسی (فروردین..شهریور = ۳۱، مهر..بهمن = ۳۰، اسفند = ۲۹ یا ۳۰) */
 export function jalaliMonthLength(jy: number, jm: number): number {
   const first = jalaliToGregorian(jy, jm, 1);
@@ -458,7 +478,10 @@ export function monthlyTotals(
   });
   bank.loans.forEach((l) => {
     add(l.createdAt, "loanOut", Number(l.disbursedAmount ?? l.principal ?? 0));
-    (l.payments || []).forEach((p) => add(p.paidAt, "repayment", p.amount));
+    // جلسه ۷۸ — paidAt خراب (میلادیِ سال ~۱۴۰۵) قبل از تجمیع بازتفسیر می‌شود
+    (l.payments || []).forEach((p) =>
+      add(interpretStoredDate(p.paidAt) ?? p.paidAt, "repayment", p.amount),
+    );
   });
   return [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
 }
