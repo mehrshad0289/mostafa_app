@@ -15,6 +15,7 @@ import {
 import type { BankLoan, BankMember } from "@/lib/db";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
+import { pickReceipt } from "./receiptClient";
 import { downloadCsv } from "./csv";
 
 type LoansTabProps = {
@@ -91,9 +92,14 @@ type PaymentFormState = {
   loanId: string;
   /** تعداد قسطی که با هم ثبت می‌شود (جلسه ۷۸ — یک قسط، دو قسط یا هر چند قسط) */
   count: string;
+  /** مبلغ دلخواه پرداخت — پیش‌فرض جمع قسط‌های انتخابی، قابل ویرایش */
   amount: string;
   paidAt: string;
   note: string;
+  /** جلسه ۷۹ — عکس رسید اختیاری (data URL) */
+  receipt: string;
+  /** جلسه ۷۹ — شمارهٔ قسط شروع (پرداخت از یک قسط مشخص؛ ۰ = از اولین قسط پرداخت‌نشده) */
+  start: number;
 };
 
 export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
@@ -110,6 +116,11 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** جلسه ۷۹ — نمایشگر عکس رسید پرداخت‌ها */
+  const [viewingReceipt, setViewingReceipt] = useState<{
+    src: string;
+    label: string;
+  } | null>(null);
 
   const sorted = useMemo(() => {
     if (!hydrated) return [];
@@ -204,6 +215,46 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
     }
   }
 
+  /** باز کردن فرم پرداخت — جلسه ۷۹: از یک قسط مشخص (شمارهٔ قسط) یا از اولین قسط پرداخت‌نشده؛
+   *  مبلغ جمع قسط‌های انتخابی خودکار پر می‌شود و همچنان به‌عنوان مبلغ دلخواه قابل ویرایش است */
+  function openPayment(loan: BankLoan, startNumber = 0) {
+    const unpaid = installmentStatuses(loan).filter((inst) => !inst.paid);
+    const startIdx =
+      startNumber > 0
+        ? Math.max(
+            0,
+            unpaid.findIndex((inst) => inst.number >= startNumber),
+          )
+        : 0;
+    const covered = unpaid.slice(startIdx, startIdx + 1);
+    const sum = covered.reduce((acc, inst) => acc + inst.amount, 0);
+    setPaymentForm({
+      loanId: loan.id,
+      count: "1",
+      amount: sum > 0 ? String(sum) : "",
+      paidAt: "",
+      note: covered.length === 1 ? `پرداخت قسط ${faNum(covered[0].number)}` : "",
+      receipt: "",
+      start: startNumber,
+    });
+  }
+
+  /** بازهٔ قسط‌های پوشش داده‌شده بر اساس شروع و تعداد (جلسه ۷۸ + شروع مشخص جلسه ۷۹) */
+  function coveredRange(
+    unpaid: { number: number; amount: number }[],
+    start: number,
+    count: number,
+  ) {
+    const startIdx =
+      start > 0
+        ? Math.max(
+            0,
+            unpaid.findIndex((inst) => inst.number >= start),
+          )
+        : 0;
+    return unpaid.slice(startIdx, startIdx + Math.max(1, count));
+  }
+
   async function submitPayment(loan: BankLoan) {
     if (!paymentForm) return;
     setBusy(true);
@@ -212,9 +263,11 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
       // جلسه ۷۸ — ثبت هم‌زمان چند قسط: تعداد انتخابی روی اقساط پرداخت‌نشده اعمال و
       // اگر یادداشت خالی باشد بازهٔ قسط‌ها در یادداشت پرداخت ثبت می‌شود
       const count = Math.max(1, Math.floor(parseAmount(paymentForm.count || "1")));
-      const covered = installmentStatuses(loan)
-        .filter((inst) => !inst.paid)
-        .slice(0, count);
+      const covered = coveredRange(
+        installmentStatuses(loan).filter((inst) => !inst.paid),
+        paymentForm.start,
+        count,
+      );
       const note = paymentForm.note.trim()
         ? paymentForm.note.trim()
         : covered.length > 1
@@ -227,6 +280,8 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
           amount: parseAmount(paymentForm.amount),
           paidAt: paymentForm.paidAt.trim(),
           note,
+          // جلسه ۷۹ — رسید عکس‌دار اختیاری
+          receipt: paymentForm.receipt,
         }),
       });
       const data = (await response.json()) as { error?: string };
@@ -674,7 +729,13 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
             const selectedCount = paymentForm?.loanId === loan.id
               ? Math.max(1, Math.floor(parseAmount(paymentForm.count || "1")))
               : 1;
-            const coveredInstallments = unpaidInstallments.slice(0, selectedCount);
+            const coveredInstallments = paymentForm?.loanId === loan.id
+              ? coveredRange(
+                  unpaidInstallments,
+                  paymentForm.start,
+                  selectedCount,
+                )
+              : [];
             const coveredSum = coveredInstallments.reduce(
               (sum, inst) => sum + inst.amount,
               0,
@@ -714,15 +775,7 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setPaymentForm({
-                          loanId: loan.id,
-                          count: "1",
-                          amount: "",
-                          paidAt: "",
-                          note: "",
-                        })
-                      }
+                      onClick={() => openPayment(loan)}
                       className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500"
                     >
                       ثبت پرداخت قسط
@@ -771,26 +824,61 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                   <summary className="cursor-pointer text-xs text-zinc-500">
                     جدول اقساط ({faNum(loan.schedule.length)})
                   </summary>
-                  <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+                  {/* جلسه ۷۹ — وضعیت هر قسط (پرداخت‌شده / سررسید گذشته / در انتظار)
+                      + دکمهٔ «پرداخت» روی هر قسط پرداخت‌نشده برای ثبت از همان قسط */}
+                  <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                     <table className="w-full text-right text-xs">
                       <thead className="sticky top-0 bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
                         <tr>
                           <th className="px-2 py-1.5 font-medium">قسط</th>
                           <th className="px-2 py-1.5 font-medium">مبلغ</th>
                           <th className="px-2 py-1.5 font-medium">سررسید</th>
+                          <th className="px-2 py-1.5 font-medium">وضعیت</th>
+                          <th className="px-2 py-1.5 font-medium">عملیات</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {loan.schedule.map((inst) => (
-                          <tr
-                            key={inst.id}
-                            className="border-t border-zinc-200 dark:border-zinc-800"
-                          >
-                            <td className="px-2 py-1.5">{faNum(inst.number)}</td>
-                            <td className="px-2 py-1.5">{toMoney(inst.amount)}</td>
-                            <td className="px-2 py-1.5">{faDate(inst.dueAt)}</td>
-                          </tr>
-                        ))}
+                        {installmentStatuses(loan).map((inst) => {
+                          const due = interpretStoredDate(inst.dueAt);
+                          const overdue =
+                            !inst.paid && due !== null && due.getTime() < Date.now();
+                          return (
+                            <tr
+                              key={inst.number}
+                              className="border-t border-zinc-200 dark:border-zinc-800"
+                            >
+                              <td className="px-2 py-1.5">{faNum(inst.number)}</td>
+                              <td className="px-2 py-1.5">{toMoney(inst.amount)}</td>
+                              <td className="px-2 py-1.5">{faDate(inst.dueAt)}</td>
+                              <td className="px-2 py-1.5">
+                                {inst.paid ? (
+                                  <span className="text-emerald-700 dark:text-emerald-400">
+                                    پرداخت‌شده ✓
+                                  </span>
+                                ) : overdue ? (
+                                  <span className="text-red-600 dark:text-red-400">
+                                    سررسید گذشته
+                                  </span>
+                                ) : (
+                                  <span className="text-zinc-500">در انتظار پرداخت</span>
+                                )}
+                              </td>
+                              <td className="px-2 py-1.5">
+                                {!inst.paid && loan.status !== "cancelled" ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPayment(loan, inst.number)}
+                                    className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] text-white transition-colors hover:bg-emerald-500"
+                                  >
+                                    پرداخت قسط
+                                  </button>
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -814,7 +902,11 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                             );
                             setPaymentForm((prev) => {
                               if (!prev) return prev;
-                              const covered = unpaidInstallments.slice(0, nextCount);
+                              const covered = coveredRange(
+                                unpaidInstallments,
+                                prev.start,
+                                nextCount,
+                              );
                               const sum = covered.reduce(
                                 (acc, inst) => acc + inst.amount,
                                 0,
@@ -830,14 +922,14 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                         />
                       </label>
                       <label className="space-y-1 text-xs text-zinc-500">
-                        مبلغ (تومان)
+                        مبلغ دلخواه (تومان)
                         <input
                           inputMode="numeric"
                           value={paymentForm.amount}
                           onChange={(e) =>
                             setPaymentForm({ ...paymentForm, amount: e.target.value })
                           }
-                          placeholder="مبلغ (تومان)"
+                          placeholder="جمع قسط‌های انتخابی؛ قابل ویرایش"
                           className={`${inputClass} w-full`}
                         />
                       </label>
@@ -887,6 +979,42 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                         className={`${inputClass} w-full`}
                       />
                     </label>
+                    {/* جلسه ۷۹ — عکس رسید اختیاری برای پرداخت مدیر */}
+                    <label className="block space-y-1 text-xs text-zinc-500">
+                      عکس رسید — اختیاری (همهٔ فرمت‌های عکس؛ عکس‌های بزرگ خودکار فشرده می‌شوند)
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) =>
+                          void pickReceipt(
+                            e.target.files?.[0],
+                            (v) => setPaymentForm((prev) => (prev ? { ...prev, receipt: v } : prev)),
+                            setError,
+                          )
+                        }
+                        className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                      />
+                    </label>
+                    {paymentForm.receipt && (
+                      <div className="space-y-2">
+                        <img
+                          src={paymentForm.receipt}
+                          alt="پیش‌نمایش رسید"
+                          className="max-h-40 rounded-xl border border-zinc-200 dark:border-zinc-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentForm((prev) =>
+                              prev ? { ...prev, receipt: "" } : prev,
+                            )
+                          }
+                          className="rounded-lg border border-red-200 px-2 py-1 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400"
+                        >
+                          حذف عکس رسید
+                        </button>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -924,19 +1052,36 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                               {toMoney(p.amount)} · {faDate(p.paidAt)}
                               {p.note ? ` · ${p.note}` : ""}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeletingPayment({
-                                  loanId: loan.id,
-                                  paymentId: p.id,
-                                  label: `${toMoney(p.amount)} از ${faDate(p.paidAt)}`,
-                                })
-                              }
-                              className="rounded-lg border border-red-200 px-2 py-1 text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                            >
-                              حذف پرداخت
-                            </button>
+                            <span className="flex items-center gap-2">
+                              {/* جلسه ۷۹ — رسید عکس‌دار پرداخت (مدیر یا پرداخت تأییدشدهٔ عضو) */}
+                              {p.receipt && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingReceipt({
+                                      src: p.receipt!,
+                                      label: `رسید پرداخت ${toMoney(p.amount)} — ${loan.memberName}`,
+                                    })
+                                  }
+                                  className="rounded-lg border border-primary-200 px-2 py-1 text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                                >
+                                  عکس رسید
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeletingPayment({
+                                    loanId: loan.id,
+                                    paymentId: p.id,
+                                    label: `${toMoney(p.amount)} از ${faDate(p.paidAt)}`,
+                                  })
+                                }
+                                className="rounded-lg border border-red-200 px-2 py-1 text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                              >
+                                حذف پرداخت
+                              </button>
+                            </span>
                           </li>
                         ))}
                     </ul>
@@ -946,6 +1091,35 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
             );
           })}
         </ul>
+      )}
+
+      {/* جلسه ۷۹ — نمایشگر تمام‌صفحهٔ عکس رسید */}
+      {viewingReceipt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setViewingReceipt(null)}
+        >
+          <div
+            className="max-h-[88vh] max-w-xl overflow-auto rounded-2xl bg-white p-3 shadow-lg dark:bg-zinc-950"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-medium">{viewingReceipt.label}</p>
+              <button
+                type="button"
+                onClick={() => setViewingReceipt(null)}
+                className="rounded-lg border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+              >
+                بستن
+              </button>
+            </div>
+            <img
+              src={viewingReceipt.src}
+              alt="عکس رسید پرداخت"
+              className="max-h-[72vh] w-auto rounded-xl border border-zinc-200 dark:border-zinc-800"
+            />
+          </div>
+        </div>
       )}
     </div>
   );

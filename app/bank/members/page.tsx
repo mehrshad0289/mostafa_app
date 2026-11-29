@@ -26,6 +26,7 @@ export default function BankMembersPage() {
           deposits={deposits}
           loans={loans}
           amountPerShare={settings?.amountPerShare ?? 0}
+          memberHistory={settings?.memberHistory ?? {}}
           onRefresh={load}
         />
       </BankSection>

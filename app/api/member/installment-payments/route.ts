@@ -13,7 +13,13 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
-  let body: { loanId?: unknown; installmentNumber?: unknown; receipt?: unknown; note?: unknown };
+  let body: {
+    loanId?: unknown;
+    installmentNumber?: unknown;
+    receipt?: unknown;
+    note?: unknown;
+    amount?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -23,6 +29,9 @@ export async function POST(request: Request) {
   const installmentNumber = Math.floor(Number(body.installmentNumber));
   const receipt = typeof body.receipt === "string" ? body.receipt : "";
   const note = typeof body.note === "string" ? body.note.slice(0, 500) : "";
+  // جلسه ۷۹ — مبلغ دلخواه: پیش‌فرض مبلغ خود قسط است؛ عدد بزرگ‌تر از صفر پذیرفته می‌شود
+  // (مثلاً پرداخت دو قسط با هم یا بخشی از قسط) و نهایی شدن آن بر عهدهٔ بررسی مدیر است.
+  const requestedAmount = Number(body.amount);
 
   const bank = await getBank();
   const loan = bank.loans.find((l) => l.id === loanId);
@@ -39,12 +48,22 @@ export async function POST(request: Request) {
   if (row.paid) {
     return NextResponse.json({ error: "این قسط قبلاً پرداخت شده است." }, { status: 400 });
   }
+  const amount =
+    body.amount === undefined || body.amount === null || body.amount === ""
+      ? row.amount
+      : requestedAmount;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return NextResponse.json(
+      { error: "مبلغ پرداخت باید عددی بزرگ‌تر از صفر باشد." },
+      { status: 400 },
+    );
+  }
 
   try {
     const created = await createPaymentRequest({
       kind: "installment",
       user: guard.user,
-      amount: row.amount,
+      amount,
       receipt,
       note,
       loanId: loan.id,

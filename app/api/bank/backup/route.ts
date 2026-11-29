@@ -198,6 +198,9 @@ function validateBackup(raw: unknown): { bank?: BankDatabase; error?: string } {
         // پیام‌رسان در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسه ۴۹)
         messages:
           (s.messages ?? { fromAdmin: [], fromMembers: [] }) as BankDatabase["settings"]["messages"],
+        // سوابق دستی اعضا در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسه ۷۹)
+        memberHistory:
+          (s.memberHistory ?? {}) as BankDatabase["settings"]["memberHistory"],
       },
       members: candidate.members as BankDatabase["members"],
       deposits: candidate.deposits as BankDatabase["deposits"],

@@ -3,7 +3,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, RECEIPT_COMPRESS_THRESHOLD_BYTES, RECEIPT_MAX_CHARS, RECEIPT_RAW_MAX_BYTES, shareDeadlineState } from "@/lib/bank";
+import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, shareDeadlineState } from "@/lib/bank";
+import { pickReceipt } from "./bank/receiptClient";
 import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
@@ -221,78 +222,6 @@ function faDate(iso: string): string {
   }
 }
 
-/** خواندن فایل به‌صورت data URL */
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("خواندن فایل ناموفق بود."));
-    reader.readAsDataURL(file);
-  });
-}
-
-/**
- * فشرده‌سازی خودکار عکس‌های بزرگ با canvas — همهٔ فرمت‌هایی که مرورگر
- * می‌شناسد (jpg/png/webp/gif/bmp/heic سافاری و…) پشتیبانی می‌شوند.
- */
-function compressToDataUrl(file: File, maxDim: number, quality: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("canvas");
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const out = canvas.toDataURL("image/jpeg", quality);
-        resolve(out);
-      } catch (e) {
-        reject(e instanceof Error ? e : new Error("فشرده‌سازی عکس ناموفق بود."));
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("این فایل به‌عنوان عکس خوانده نشد؛ عکس دیگری انتخاب کنید یا توضیح را بنویسید."));
-    };
-    img.src = url;
-  });
-}
-
-/**
- * خواندن عکس رسید — همهٔ فرمت‌های عکس قابل بارگذاری‌اند؛ عکس‌های بزرگ
- * به‌صورت خودکار فشرده می‌شوند تا زیر سقف حدود ۲ مگابایت بمانند.
- * (جلسه هجدهم: آستانه فشرده‌سازی ۱٫۰۵ → ۱٫۴ مگابایت و اول تلاش برای
- * فشرده‌سازی باکیفیت ۱۹۲۰px/۰٫۹ — اگر جا نشد، ۱۶۰۰px/۰٫۸۵)
- */
-async function readReceipt(file: File): Promise<string> {
-  if (file.size > RECEIPT_RAW_MAX_BYTES) {
-    throw new Error("حجم عکس رسید خیلی بزرگ است (حداکثر ۲۰ مگابایت).");
-  }
-  if (file.size <= RECEIPT_COMPRESS_THRESHOLD_BYTES) {
-    const dataUrl = await fileToDataUrl(file);
-    if (!dataUrl.startsWith("data:image/")) {
-      throw new Error("فرمت عکس رسید معتبر نیست؛ فقط فایل عکس قابل بارگذاری است.");
-    }
-    if (dataUrl.length <= RECEIPT_MAX_CHARS) return dataUrl;
-  }
-  for (const [maxDim, quality] of [
-    [1920, 0.9],
-    [1600, 0.85],
-  ] as const) {
-    const compressed = await compressToDataUrl(file, maxDim, quality);
-    if (compressed.startsWith("data:image/") && compressed.length <= RECEIPT_MAX_CHARS) {
-      return compressed;
-    }
-  }
-  throw new Error("حجم عکس رسید باید کمتر از حدود ۲ مگابایت باشد؛ عکس کوچک‌تری انتخاب کنید.");
-}
-
 /**
  * جلسه ۳۸ — وضعیت یادآوری هر قسط برای پنل عضو:
  * overdue = از سررسید گذشته و پرداخت نشده (قرمز)؛ awaiting = پرداخت ثبت شده
@@ -443,6 +372,8 @@ export default function DashboardView({
   const [payModal, setPayModal] = useState<{ loan: BankLoan; row: { number: number; amount: number } } | null>(null);
   const [payReceipt, setPayReceipt] = useState("");
   const [payNote, setPayNote] = useState("");
+  /** مبلغ دلخواه پرداخت قسط — پیش‌فرض مبلغ خود قسط، قابل ویرایش (جلسه ۷۹) */
+  const [payAmount, setPayAmount] = useState("");
   /** مودال جزئیات تراکنش متفرقه لمس‌شده (جلسه ۵۸) */
   const [miscDetail, setMiscDetail] = useState<BankDeposit | null>(null);
   const [loanAmount, setLoanAmount] = useState("");
@@ -799,6 +730,7 @@ export default function DashboardView({
       const loan = first ? loans.find((l) => l.id === first.loanId) : undefined;
       if (first && loan) {
         setPayModal({ loan, row: first });
+        setPayAmount(String(first.amount));
         setPayReceipt("");
         setPayNote("");
         return;
@@ -849,6 +781,12 @@ export default function DashboardView({
   async function submitInstallmentPayment(event: React.FormEvent) {
     event.preventDefault();
     if (!payModal) return;
+    // جلسه ۷۹ — مبلغ دلخواه: پیش‌فرض مبلغ خود قسط است؛ هر عدد بزرگ‌تر از صفر قابل ثبت است
+    const amount = parseAmount(payAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("مبلغ پرداخت باید عددی بزرگ‌تر از صفر باشد.");
+      return;
+    }
     if (!payReceipt && !payNote.trim()) {
       setError("اگر عکس رسید ندارید، نوشتن توضیح پرداخت در یادداشت الزامی است.");
       return;
@@ -862,6 +800,7 @@ export default function DashboardView({
         body: JSON.stringify({
           loanId: payModal.loan.id,
           installmentNumber: payModal.row.number,
+          amount,
           receipt: payReceipt,
           note: payNote,
         }),
@@ -872,6 +811,7 @@ export default function DashboardView({
         return;
       }
       setPayModal(null);
+      setPayAmount("");
       setPayReceipt("");
       setPayNote("");
       setNotice("پرداخت قسط ثبت شد و در انتظار تأیید مدیر است.");
@@ -969,16 +909,6 @@ export default function DashboardView({
       setError("ارسال شماره حساب ناموفق بود.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function pickReceipt(file: File | undefined, setter: (v: string) => void) {
-    if (!file) return;
-    setError("");
-    try {
-      setter(await readReceipt(file));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "خواندن فایل ناموفق بود.");
     }
   }
 
@@ -1510,6 +1440,7 @@ export default function DashboardView({
                               type="button"
                               onClick={() => {
                                 setPayModal({ loan: loans.find((l) => l.id === row.loanId)!, row });
+                                setPayAmount(String(row.amount));
                                 setPayReceipt("");
                                 setPayNote("");
                                 setError("");
@@ -1785,7 +1716,7 @@ export default function DashboardView({
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => void pickReceipt(e.target.files?.[0], setShareReceipt)}
+                onChange={(e) => void pickReceipt(e.target.files?.[0], setShareReceipt, setError)}
                 className={inputClass}
               />
             </label>
@@ -1810,14 +1741,25 @@ export default function DashboardView({
       )}
 
       {payModal && (
-        <Modal title={`پرداخت قسط ${payModal.row.number.toLocaleString("fa-IR")} — ${faMoney(payModal.row.amount)} تومان`} onClose={() => setPayModal(null)}>
+        <Modal title={`پرداخت قسط ${payModal.row.number.toLocaleString("fa-IR")} وام`} onClose={() => setPayModal(null)}>
           <form onSubmit={submitInstallmentPayment} className="space-y-3">
+            {/* جلسه ۷۹ — مبلغ دلخواه: پیش‌فرض مبلغ خود قسط، قابل ویرایش (مثلاً چند قسط با هم) */}
+            <label className="block space-y-1 text-xs text-zinc-500">
+              مبلغ پرداخت (تومان) — پیش‌فرض مبلغ قسط است؛ می‌توانید مبلغ دلخواه بدهید
+              <input
+                inputMode="numeric"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                placeholder="مبلغ دلخواه (تومان)"
+                className={inputClass}
+              />
+            </label>
             <label className="block space-y-1 text-xs text-zinc-500">
               عکس رسید — اختیاری (همهٔ فرمت‌های عکس؛ عکس‌های بزرگ خودکار فشرده می‌شوند)
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => void pickReceipt(e.target.files?.[0], setPayReceipt)}
+                onChange={(e) => void pickReceipt(e.target.files?.[0], setPayReceipt, setError)}
                 className={inputClass}
               />
             </label>

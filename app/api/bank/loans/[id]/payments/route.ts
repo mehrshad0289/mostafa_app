@@ -14,6 +14,7 @@ export async function POST(request: Request, context: RouteContext) {
     amount?: number;
     paidAt?: string;
     note?: string;
+    receipt?: string;
   };
 
   const amount = Number(body.amount);
@@ -23,6 +24,9 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 400 },
     );
   }
+
+  // جلسه ۷۹ — رسید عکس‌دار اختیاری برای پرداخت مستقیم مدیر (data URL با سقف حدود ۲ مگابایت)
+  const receipt = typeof body.receipt === "string" ? body.receipt : "";
 
   let paidAt = new Date().toISOString();
   if (body.paidAt?.trim()) {
@@ -46,7 +50,21 @@ export async function POST(request: Request, context: RouteContext) {
     }
   }
 
-  const result = await addBankLoanPayment(id, { amount, paidAt, note: body.note });
+  // جلسه ۷۹ — رسید نامعتبر و سایر خطاهای اعتبارسنجی به‌صورت ۴۰۰ با پیام واضح برمی‌گردند
+  let result;
+  try {
+    result = await addBankLoanPayment(id, {
+      amount,
+      paidAt,
+      note: body.note,
+      receipt,
+    });
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : "ثبت پرداخت ناموفق بود." },
+      { status: 400 },
+    );
+  }
   if (!result) {
     return Response.json({ error: "وام پیدا نشد." }, { status: 404 });
   }

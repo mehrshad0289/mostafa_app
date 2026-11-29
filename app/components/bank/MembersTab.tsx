@@ -8,7 +8,13 @@ import {
   normalizeDigits,
   normalizeSearchText,
 } from "@/lib/bank";
-import type { BankDeposit, BankLoan, BankMember, PublicUser } from "@/lib/db";
+import type {
+  BankDeposit,
+  BankLoan,
+  BankMember,
+  BankMemberHistoryEntry,
+  PublicUser,
+} from "@/lib/db";
 import MemberDetail from "./MemberDetail";
 import { useHydrated } from "./useHydrated";
 import { downloadCsv } from "./csv";
@@ -18,6 +24,8 @@ type MembersTabProps = {
   deposits: BankDeposit[];
   loans: BankLoan[];
   amountPerShare: number;
+  /** سوابق دستی همهٔ اعضا — کلید = شناسه عضو (جلسه ۷۹) */
+  memberHistory: Record<string, BankMemberHistoryEntry[]>;
   onRefresh: () => void;
 };
 
@@ -67,6 +75,7 @@ export default function MembersTab({
   deposits,
   loans,
   amountPerShare,
+  memberHistory,
   onRefresh,
 }: MembersTabProps) {
   const hydrated = useHydrated();
@@ -369,6 +378,7 @@ export default function MembersTab({
           deposits={deposits}
           loans={loans}
           amountPerShare={amountPerShare}
+          history={memberHistory[detailMember.id] ?? []}
           onBack={() => setDetailId(null)}
           onRefresh={onRefresh}
         />

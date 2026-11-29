@@ -74,6 +74,8 @@ export type BankSettings = {
   memberNotifCursors: Record<string, string>;
   /** پیام‌رسان دوطرفه مدیر ↔ اعضا (جلسه ۴۹) */
   messages: BankMessages;
+  /** سوابق دستی هر عضو — کلید = شناسه عضو (جلسه ۷۹) */
+  memberHistory: Record<string, BankMemberHistoryEntry[]>;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -145,6 +147,22 @@ export type BankLoanPayment = {
   amount: number;
   paidAt: string;
   note: string;
+  /** عکس رسید به‌صورت data URL — اختیاری (جلسه ۷۹: پرداخت مدیر و پرداخت تأییدشدهٔ عضو) */
+  receipt?: string;
+};
+
+/** یک رکورد سوابق دستی عضو — مدیر ثبت می‌کند (جلسه ۷۹) */
+export type BankMemberHistoryEntry = {
+  id: string;
+  /** تاریخ رخداد به‌صورت شمسی «۱۴۰۵/۰۹/۰۵» یا ISO — نمایش با faDate */
+  at: string;
+  /** دستهٔ رخداد: سهام، وام، تسویه یا سایر */
+  category: "share" | "loan" | "settlement" | "other";
+  title: string;
+  /** مبلغ اختیاری (تومان) — برای رخدادهای بی‌مبلغ null */
+  amount: number | null;
+  note: string;
+  createdAt: string;
 };
 
 export type BankLoan = {
@@ -193,6 +211,7 @@ export const DEFAULT_BANK: BankDatabase = {
     loanPayoutAccounts: {},
     memberNotifCursors: {},
     messages: { fromAdmin: [], fromMembers: [] },
+    memberHistory: {},
   },
   members: [],
   deposits: [],
@@ -418,6 +437,8 @@ const PAYOUTS_MARKER = "__loan_payouts_v1";
 const MEMBER_NOTIF_MARKER = "__member_notif_v1";
 /** نشانهٔ پیام‌های دوطرفهٔ مدیر و اعضا — در همان ستون jsonb (جلسه ۴۹) */
 const MESSAGES_MARKER = "__messages_v1";
+/** سوابق دستی اعضا — در همان ستون jsonb تنظیمات پک می‌شود (جلسه ۷۹) */
+const MEMBER_HISTORY_MARKER = "__member_history_v1";
 
 function packSettingsRow(s: BankSettings): Row {
   return {
@@ -429,6 +450,7 @@ function packSettingsRow(s: BankSettings): Row {
       { [PAYOUTS_MARKER]: s.loanPayoutAccounts ?? {} },
       { [MEMBER_NOTIF_MARKER]: s.memberNotifCursors ?? {} },
       { [MESSAGES_MARKER]: s.messages ?? { fromAdmin: [], fromMembers: [] } },
+      { [MEMBER_HISTORY_MARKER]: s.memberHistory ?? {} },
     ],
     duplicate_warning: s.duplicateWarning === true,
   };
@@ -468,6 +490,45 @@ function normalizeMemberNotifCursors(value: unknown): Record<string, string> {
   return out;
 }
 
+/** نرمال‌سازی یک رکورد سوابق عضو از jsonb (جلسه ۷۹) */
+function normalizeMemberHistoryEntry(value: unknown): BankMemberHistoryEntry | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const p = value as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" ? v.trim().slice(0, max) : "";
+  const id = text(p.id, 64);
+  if (!id) return null;
+  const category =
+    p.category === "loan" || p.category === "settlement" || p.category === "other"
+      ? p.category
+      : "share";
+  const amount =
+    typeof p.amount === "number" && Number.isFinite(p.amount) ? p.amount : null;
+  return {
+    id,
+    at: text(p.at, 40) || text(p.createdAt, 40),
+    category,
+    title: text(p.title, 120),
+    amount,
+    note: text(p.note, 500),
+    createdAt: text(p.createdAt, 40) || new Date().toISOString(),
+  };
+}
+
+/** نرمال‌سازی سوابق همه اعضا — { شناسه عضو: رکوردها } */
+function normalizeMemberHistory(value: unknown): Record<string, BankMemberHistoryEntry[]> {
+  const out: Record<string, BankMemberHistoryEntry[]> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!Array.isArray(raw)) continue;
+    const entries = raw
+      .map((e) => normalizeMemberHistoryEntry(e))
+      .filter((e): e is BankMemberHistoryEntry => e !== null);
+    out[key] = entries;
+  }
+  return out;
+}
+
 function unpackSettingsRow(r: Row): BankSettings {
   const rawTitles = Array.isArray(r.deposit_titles) ? r.deposit_titles : [];
   const titles: string[] = [];
@@ -478,6 +539,7 @@ function unpackSettingsRow(r: Row): BankSettings {
   let payouts: Record<string, LoanPayoutAccount> = {};
   let memberNotifCursors: Record<string, string> = {};
   let messages: BankMessages = { fromAdmin: [], fromMembers: [] };
+  let memberHistory: Record<string, BankMemberHistoryEntry[]> = {};
   for (const el of rawTitles) {
     if (
       el &&
@@ -513,6 +575,15 @@ function unpackSettingsRow(r: Row): BankSettings {
       messages = normalizeBankMessages(
         (el as Record<string, unknown>)[MESSAGES_MARKER],
       );
+    } else if (
+      el &&
+      typeof el === "object" &&
+      !Array.isArray(el) &&
+      MEMBER_HISTORY_MARKER in (el as Record<string, unknown>)
+    ) {
+      memberHistory = normalizeMemberHistory(
+        (el as Record<string, unknown>)[MEMBER_HISTORY_MARKER],
+      );
     } else if (typeof el === "string" && el.trim().length > 0) {
       titles.push(el);
     }
@@ -525,6 +596,7 @@ function unpackSettingsRow(r: Row): BankSettings {
     loanPayoutAccounts: payouts,
     memberNotifCursors,
     messages,
+    memberHistory,
   };
 }
 
@@ -1649,18 +1721,23 @@ export async function deleteBankLoan(id: string): Promise<BankLoan | null> {
 
 export async function addBankLoanPayment(
   loanId: string,
-  input: { amount: number; paidAt: string; note?: string },
+  input: { amount: number; paidAt: string; note?: string; receipt?: string },
 ): Promise<{ payment: BankLoanPayment; loan: BankLoan } | null> {
   const db = await readDb();
   const loan = db.bank.loans.find((l) => l.id === loanId);
   if (!loan) {
     return null;
   }
+  // جلسه ۷۹ — رسید عکس‌دار اختیاری برای پرداخت مستقیم مدیر (همان قواعد رسید درخواست‌ها)
+  if (input.receipt) {
+    assertReceipt(input.receipt);
+  }
   const payment: BankLoanPayment = {
     id: bankUid(),
     amount: input.amount,
     paidAt: input.paidAt,
     note: input.note?.trim() ?? "",
+    ...(input.receipt ? { receipt: input.receipt } : {}),
   };
   loan.payments.push(payment);
   const remaining = loanRemaining(loan);
@@ -1791,11 +1868,99 @@ export async function updateBankSettings(
   return settings;
 }
 
+/**
+ * ثبت یک رکورد سوابق دستی برای عضو — توسط مدیر (جلسه ۷۹).
+ * رکوردها در jsonb تنظیمات (memberHistory) نگهداری می‌شوند؛ بدون تغییر اسکیمای Supabase.
+ */
+export async function addMemberHistoryEntry(
+  memberId: string,
+  input: {
+    at: string;
+    category: BankMemberHistoryEntry["category"];
+    title: string;
+    amount?: number | null;
+    note?: string;
+  },
+): Promise<BankMemberHistoryEntry> {
+  const db = await readDb();
+  const member = db.bank.members.find((m) => m.id === memberId);
+  if (!member) {
+    throw new Error("عضو مورد نظر پیدا نشد.");
+  }
+  const at = input.at.trim();
+  if (!at) {
+    throw new Error("تاریخ رخداد لازم است.");
+  }
+  const title = input.title.trim();
+  if (!title) {
+    throw new Error("عنوان رکورد سوابق لازم است.");
+  }
+  const amount =
+    input.amount === undefined || input.amount === null
+      ? null
+      : Number(input.amount);
+  if (amount !== null && (!Number.isFinite(amount) || amount <= 0)) {
+    throw new Error("مبلغ رکورد سوابق باید عددی بزرگ‌تر از صفر باشد یا خالی بماند.");
+  }
+  if (!db.bank.settings.memberHistory) db.bank.settings.memberHistory = {};
+  const list = db.bank.settings.memberHistory[memberId] ?? [];
+  const entry: BankMemberHistoryEntry = {
+    id: bankUid(),
+    at,
+    category: input.category,
+    title,
+    amount,
+    note: (input.note ?? "").trim().slice(0, 500),
+    createdAt: new Date().toISOString(),
+  };
+  // جدیدترین در ابتدای فهرست هر عضو
+  list.unshift(entry);
+  db.bank.settings.memberHistory[memberId] = list;
+  addAudit(
+    db.bank,
+    "ثبت",
+    "سوابق",
+    entry.id,
+    `رکورد سوابق «${entry.title}» برای عضو «${member.name}» ثبت شد.`,
+  );
+  await writeDb(db);
+  return entry;
+}
+
+/** حذف یک رکورد سوابق عضو — توسط مدیر (جلسه ۷۹) */
+export async function deleteMemberHistoryEntry(
+  memberId: string,
+  entryId: string,
+): Promise<boolean> {
+  const db = await readDb();
+  const member = db.bank.members.find((m) => m.id === memberId);
+  const list = db.bank.settings.memberHistory?.[memberId] ?? [];
+  const index = list.findIndex((e) => e.id === entryId);
+  if (!member || index === -1) {
+    return false;
+  }
+  const [removed] = list.splice(index, 1);
+  if (list.length === 0) {
+    delete db.bank.settings.memberHistory[memberId];
+  }
+  addAudit(
+    db.bank,
+    "حذف",
+    "سوابق",
+    entryId,
+    `رکورد سوابق «${removed.title}» عضو «${member.name}» حذف شد.`,
+  );
+  await writeDb(db);
+  return true;
+}
+
 /** بازیابی کامل داده بانک از فایل پشتیبان (استپ ۱۸) — ورودی باید از قبل با
  *  اعتبارسنجی route پشتیبان پاس شده باشد؛ یک رکورد audit «بازیابی پشتیبان» ثبت می‌شود */
 export async function restoreBank(input: BankDatabase): Promise<BankDatabase> {
   const db = await readDb();
   db.bank = { ...input };
+  // پشتیبان‌های قدیمی فیلد memberHistory (جلسه ۷۹) را ندارند — پیش‌فرض امن
+  if (!db.bank.settings.memberHistory) db.bank.settings.memberHistory = {};
   addAudit(
     db.bank,
     "بازیابی پشتیبان",
@@ -2813,6 +2978,9 @@ export async function reviewPaymentRequest(
         amount: request.amount,
         paidAt: now,
         note: `پرداخت قسط ${request.installmentNumber ?? ""} توسط کاربر «${request.username}»`.trim(),
+        // جلسه ۷۹ — رسید درخواست تأییدشده به خودِ پرداخت منتقل می‌شود تا در فهرست
+        // پرداخت‌های وام (پنل مدیر) هم قابل دیدن باشد
+        ...(request.receipt ? { receipt: request.receipt } : {}),
       };
       loan.payments.push(payment);
       const remaining = loanRemaining(loan);

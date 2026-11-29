@@ -15,15 +15,18 @@ export async function GET() {
   // حساب‌های واریز تسهیلات اعضا (شبا/کارت) اطلاعات شخصی است — ادمین همه را
   // می‌بیند، ولی عضو فقط ارسال‌های خودش (جلسه سی‌وششم).
   if (guard.user.role === "admin") {
+    // سوابق دستی اعضا (memberHistory، جلسه ۷۹) فقط برای مدیر می‌آید
     return Response.json(settings);
   }
+  const { memberHistory: _history, ...memberSettings } = settings;
+  void _history;
   const own: Record<string, LoanPayoutAccount> = {};
   const requests = await listUserRequests(guard.user.id);
   for (const r of requests.loanRequests) {
     const payout = bank.settings.loanPayoutAccounts?.[r.id];
     if (payout) own[r.id] = payout;
   }
-  return Response.json({ ...settings, loanPayoutAccounts: own });
+  return Response.json({ ...memberSettings, loanPayoutAccounts: own });
 }
 
 
