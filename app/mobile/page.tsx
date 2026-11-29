@@ -257,7 +257,7 @@ export default function MobileAppPage() {
 
   if (me === undefined) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-50 dark:bg-black">
+      <main className="mobile-shell flex min-h-screen flex-col items-center justify-center gap-4 bg-zinc-50 dark:bg-black">
         <span className="animate-pulse">
           <HouseLogo size={56} />
         </span>
@@ -268,7 +268,7 @@ export default function MobileAppPage() {
   if (me === null) return null; // در حال ریدایرکت به لاگین
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-black dark:text-zinc-50">
+    <div className="mobile-shell flex min-h-screen flex-col bg-zinc-50 dark:bg-black dark:text-zinc-50">
       {/* جلسه ۶۶ (به درخواست کاربر: «کلا نوار بالایی که الان هست حذف کن») —
           هدر برند پوسته کامل حذف شد؛ برندینگ داخل خود صفحه‌هاست:
           خانهٔ عضو = دایرهٔ لوگو بالا-راست + زنگوله (DashboardView)،

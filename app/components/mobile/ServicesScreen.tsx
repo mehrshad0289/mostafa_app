@@ -20,6 +20,9 @@ import type { PublicUser } from "@/lib/db";
  * جلسه ۶۶ (به درخواست کاربر): برای عضو بالای این صفحه یک مستطیل یک‌تیکهٔ
  * برند (آرم فم بانک روی زمینهٔ سرمه‌ای گرادیانی، هم‌رنگ لوگو) اضافه شد تا
  * پس از حذف نوار بالایی پوسته، هویت برند در تب «بیشتر» هم دیده شود.
+ * جلسه ۷۱ (به درخواست کاربر «app موبایلی همین پروژه رو طراحی»): مربع
+ * «نصب اپ» اضافه شد — بخش نصب اپ موبایل (PWA) با دکمهٔ نصب مستقیم اندروید
+ * و راهنمای iOS.
  */
 
 type ServiceTile = {
@@ -40,6 +43,7 @@ function tilesFor(isAdmin: boolean): ServiceTile[] {
     { label: "پیام‌ها", icon: "note", target: { section: "messages" }, memberOnly: true },
     { label: "پشتیبان‌گیری", icon: "download", target: { section: "backup" } },
     { label: "ظاهر و تم", icon: "palette", target: { section: "appearance" } },
+    { label: "نصب اپ", icon: "download", target: { section: "install" } },
     { label: "راهنما", icon: "info", target: { section: "guide" } },
     { label: "درباره اپ", icon: "info", target: { section: "about" } },
     { label: "تنظیمات بانک", icon: "settings", target: { section: "fund" }, adminOnly: true },

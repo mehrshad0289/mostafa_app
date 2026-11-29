@@ -27,11 +27,54 @@
 | `app/page.tsx` | صفحه اصلی (یادداشت‌های `general` + ورودی به پنل حقیقی) |
 | `app/haqiqi/page.tsx` | پنل «Mostafa App حقیقی» (یادداشت‌های `haqiqi`) |
 | `app/components/NotesPanel.tsx` | کامپوننت مشترک CRUD که هر دو صفحه استفاده می‌کنند |
+| `public/manifest.webmanifest` | مانیفست اپ موبایل (PWA) — نام/آیکون/standalone/شروع از /mobile (جلسه ۷۱) |
+| `public/sw.js` | سرویس‌ورکر «شبکه‌اول» — فقط آفلاین از کش؛ /api هرگز کش نمی‌شود (جلسه ۷۱) |
 | `docs/AGENT_PROMPT.md` | پرامپت پایه برای جلسه بعد |
 | `docs/HANDOFF.md` | همین فایل؛ وضعیت کار |
 
 ## وضعیت الان
 
+- تکمیل جلسه هفتادویک (به درخواست کاربر — «app موبایلی همین پروژه رو طراحی»):
+  فَم بانک حالا یک اپ موبایل واقعی و قابل‌نصب است (PWA بدون هیچ وابستگی
+  جدید). مانیفست `public/manifest.webmanifest` (نام «فَم بانک»، start_url
+  /mobile، display standalone، dir rtl، lang fa، تِم #1a46af، پس‌زمینهٔ
+  اسپلش #fafafa، ۴ آیکون: any + maskable در ۱۹۲ و ۵۱۲) که از
+  `app/layout.tsx` لینک می‌شود؛ آیکون‌های اپ از روی لوگو با
+  `scripts/make_pwa_icons.py` ساخته شدند (مربع سرمه‌ای لوگو crop و
+  full-bleed با گوشهٔ گرد → `public/pwa/icon-*.png`؛ نسخهٔ maskable روی
+  گرادیان هم‌رنگ لبه‌های لوگو؛ `app/apple-icon.png` هم با نسخهٔ مات
+  full-bleed ۱۸۰×۱۸۰ جایگزین شد چون iOS گوشهٔ شفاف را سیاه می‌کند).
+  سرویس‌ورکر `public/sw.js` «شبکه‌اول» است: همیشه نسخهٔ تازه از سرور، فقط
+  در آفلاین از کش؛ /api هرگز کش نمی‌شود و در install چیزی پیش‌بارگذاری
+  نمی‌شود تا بعد از دیپلوی Vercel کاربر همیشه نسخهٔ جدید را ببیند؛ ثبت آن
+  با اسکریپت inline در head ریشه. متاهای iOS: appleWebApp (capable + عنوان
+  «فَم بانک» + statusBarStyle black-translucent) و متای دستی
+  apple-mobile-web-app-capable چون Next 16 فقط نسخهٔ بدون‌پیشوند
+  mobile-web-app-capable می‌سازد؛ + viewport-fit=cover در layout موبایل و
+  قاعدهٔ `@media (display-mode: standalone) { .mobile-shell {
+  padding-top: env(safe-area-inset-top) } }` در globals.css با کلاس
+  mobile-shell روی روت‌های پوستهٔ /mobile و صفحهٔ /login تا محتوا زیر نوار
+  وضعیت iOS نرود (پایین را BottomNav از قبل با env(safe-area-inset-bottom)
+  حل کرده بود). مربع جدید «نصب اپ» در گرید خدمات مدیر و تب بیشتر عضو
+  (SettingsSection جدید `install` در nav.ts + تایل در ServicesScreen +
+  بخش در ServiceDetailScreen) → بخش تازهٔ `app/components/mobile/
+  InstallAppSection.tsx`: کارت برند با لوگو، تشخیص نصب‌بودن (standalone)،
+  دکمهٔ «نصب روی گوشی» وقتی مرورگر beforeinstallprompt بدهد (اندروید/کروم)
+  و راهنمای سه‌مرحله‌ای اندروید (کروم) و iOS (سافاری) با شماره‌های فارسی؛
+  setState داخل تایمر برای رعایت قانون eslint set-state-in-effect.
+  تأیید: lint(eslint)/tsc/build سبز؛ scripts/test_session_71.sh
+  بیست‌وپنج PASS / صفر FAIL (manifest، ۴ آیکون با اندازهٔ درست، sw.js،
+  متاهای HTML، mobile-shell، رگرسیون /login و /؛ بدون seed؛ پورت 3100)؛
+  agent-browser در ۴۰۰×۸۶۰: ورود ادمین → /admin (رفتار عادی) → /mobile →
+  تب خدمات مربع «نصب اپ» بین «ظاهر و تم» و «راهنما» و لمسش بخش کامل را با
+  کارت برند + دو کارت راهنما باز می‌کند؛ دکمهٔ برگشت به گرید، مودال خروج
+  (انصراف)، دکمهٔ برگشت گوشی از بخش به گرید، سمت عضو (بذر t71* با API
+  ادمین → ورود → فرود روی خانهٔ جلسه ۶۸ → تب بیشتر → همان تایل و بخش)؛
+  سرویس‌ورکر در مرورگر واقعاً ثبت و فعال شد (scope /)؛ صفر خطای
+  کنسول/صفحه؛ db.json با git restore بازیابی شد. Vercel بعد از پوش خودکار
+  دیپلوی می‌کند؛ برای نصب روی گوشی واقعی: mostafaapp.vercel.app → منوی
+  کروم «نصب برنامه» یا سافاری «افزودن به صفحه اصلی». جزئیات جلسهٔ
+  هفتادویک در انتهای همین فایل.
 - تکمیل جلسه هفتاد (به درخواست کاربر — «در پنل ادمین در صفحه خانه مشابه بقیه
   آیکون ها ی آیکون اضاف کن به عنوان تراکنش متفرقه ک مشابه آنها با لمس کردن
   تراکنش های متفرقه رو ببینیم»): خانهٔ ادمین دسکتاپ (/admin) مربع یازدهمِ
@@ -4446,3 +4489,101 @@ data/db.json` به حالت کامیت‌شده برگشت.
 به origin/main پوش می‌شود و با `git ls-remote origin main` == HEAD محلی تأیید
 می‌گردد؛ توکن در هیچ فایل، remote یا commit ذخیره نمی‌شود. آمادهٔ درخواست بعدی
 کاربر.
+
+---
+
+## جلسه هفتادویک — اپ موبایل فَم بانک (PWA قابل‌نصب) (تکمیل‌شده)
+
+**درخواست کاربر:** «app موبایلی همین پروژه رو طراحی» — پروژه از قبل رابط
+موبایل (پوستهٔ /mobile) داشت؛ چیزی که نداشت «اپ بودن» است: نصب روی صفحهٔ
+اصلی گوشی، آیکون اختصاصی، باز شدن تمام‌صفحه بدون نوار مرورگر و اسپلش برند.
+این جلسه همان را با PWA استاندارد ساخت — بدون هیچ وابستگی جدید (قانون
+«کتابخانه اضافه نکن» پروژه حفظ شد).
+
+**تغییرها (۹ فایل کد + ۱ اسکریپت آیکون + ۱ اسکریپت تست + ۵ فایل آیکون):**
+- `public/manifest.webmanifest` (جدید) — name/short_name «فَم بانک»،
+  description، id "/"، start_url /mobile، scope "/"، display standalone،
+  orientation portrait، dir rtl، lang fa، theme_color #1a46af (هم‌رنگ
+  themeColor پوسته)، background_color #fafafa (هم‌رنگ زمینهٔ روشن اپ — رنگ
+  اسپلش اندروید)، categories finance، ۴ آیکون (any + maskable در ۱۹۲ و ۵۱۲).
+- `scripts/make_pwa_icons.py` (جدید) — آیکون‌ها را از `public/logo.png`
+  می‌سازد: مربع سرمه‌ای لوگو crop می‌شود (مرز با ماسک تاریکی+آلفا؛ bbox
+  ۴۶۴×۴۶۸)، full-bleed با گوشهٔ گرد ۲۰٪ → `public/pwa/icon-192.png` و
+  `icon-512.png` (purpose any)؛ نسخهٔ maskable = مربع لوگو در ۷۶٪ وسطِ
+  canvas روی گرادیان عمودی هم‌رنگ لبهٔ بالا/پایین لوگو (نمونه‌برداری واقعی
+  رنگ: بالا rgb(37,108,223)، پایین rgb(116,130,163)) تا در ماسک دایره‌ای
+  اندروید چیزی بریده نشود → `icon-maskable-192/512.png`؛ `app/apple-icon.png`
+  با نسخهٔ مات full-bleed ۱۸۰×۱۸۰ جایگزین شد (iOS گوشهٔ شفاف را سیاه
+  می‌کند). اجرا: `python3 scripts/make_pwa_icons.py`.
+- `public/sw.js` (جدید) — سرویس‌ورکر «شبکه‌اول»: همیشه fetch از سرور؛ فقط
+  در خطای شبکه پاسخ از کش (fam-bank-v1)؛ ذخیره در کش فقط برای فایل‌های
+  استاتیک immutable (/_next/static، /pwa، پسوند تصویر/فونت) و صفحات
+  navigate؛ /api هرگز کش نمی‌شود؛ skipWaiting + clients.claim + پاک‌سازی
+  کش‌های قدیمی در activate؛ هیچ precache در install تا سبک بماند و بعد از
+  هر دیپلوی Vercel کاربر نسخهٔ جدید را ببیند.
+- `app/layout.tsx` — metadata: manifest + appleWebApp (capable، title «فَم
+  بانک»، statusBarStyle black-translucent)؛ متای دستی
+  apple-mobile-web-app-capable=yes در head (Next 16 فقط نسخهٔ بدون‌پیشوند
+  mobile-web-app-capable می‌سازد و سافاری iOS نسخهٔ apple- را می‌خواهد)؛
+  اسکریپت inline ثبت سرویس‌ورکر (SW_REGISTER) کنار APPEARANCE_BOOTSTRAP.
+- `app/mobile/layout.tsx` — viewport جدید: viewportFit cover (برای
+  safe-area در iOS standalone).
+- `app/globals.css` — قاعدهٔ جدید: در display-mode standalone کلاس
+  .mobile-shell بالایش env(safe-area-inset-top) فاصله می‌گیرد تا محتوا زیر
+  نوار وضعیت iOS نرود؛ در مرورگر عادی inset صفر است و هیچ چیز عوض نمی‌شود
+  (پایین را BottomNav از جلسه ۶۷ با env(safe-area-inset-bottom) حل کرده بود).
+- `app/mobile/page.tsx` — کلاس mobile-shell روی روت پوسته و روت loading؛
+  `app/login/page.tsx` — همان کلاس روی روت لاگین (چون اپ نصب‌شده در نبود
+  نشست به /login می‌رود).
+- `app/components/mobile/nav.ts` — SettingsSection عضو جدید "install".
+- `app/components/mobile/ServicesScreen.tsx` — تایل «نصب اپ» (icon download)
+  بین «ظاهر و تم» و «راهنما»؛ برای عضو و مدیر (بدون memberOnly/adminOnly).
+- `app/components/mobile/ServiceDetailScreen.tsx` — SECTION_DEFS entry «نصب
+  اپ روی گوشی» + render بخش install (زیر راهنما، قبل از درباره).
+- `app/components/mobile/InstallAppSection.tsx` (جدید) — کارت برند
+  (HouseLogo + معرفی)، تشخیص نصب‌بودن با matchMedia(display-mode:
+  standalone)/navigator.standalone → کارت سبز «نصب است»؛ دکمهٔ «نصب روی
+  گوشی» وقتی beforeinstallprompt بیاید (preventDefault + نگه‌داشتن رویداد +
+  prompt) با پیام موفقیت پس از accepted؛ دو کارت راهنمای سه‌مرحله‌ای
+  اندروید/Chrome و iOS/Safari با شماره‌های فارسی (toLocaleString fa-IR)؛
+  کارت نکتهٔ انتها. setState چک standalone داخل setTimeout(0) برای رعایت
+  قانون eslint react-hooks/set-state-in-effect (پیشینه جلسه‌های ۶۴/۶۹).
+- `scripts/test_session_71.sh` (جدید) — ۲۵ چک بدون seed.
+
+**رفتار تأییدشده با مرورگر (agent-browser در 400×860):** ورود ادمین →
+/admin (رفتار عادی حفظ شد) → /mobile → خانهٔ مدیر با مربع جلسه ۷۰ سالم →
+تب خدمات: تایل «نصب اپ» بین «ظاهر و تم» و «راهنما»؛ لمس → بخش کامل با کارت
+برند/راهنماهای اندروید و iOS/نکته رندر می‌شود (دکمهٔ نصب مستقیم در مرورگر
+headless نمی‌آید چون beforeinstallprompt آنجا نمی‌آید — راهنما نشان داده
+می‌شود، رفتار درست)؛ دکمهٔ برگشت → گرید؛ مودال خروج باز/انصراف سالم؛ دکمهٔ
+برگشت گوشی از بخش → گرید (قرارداد backGuard)؛ سمت عضو: بذر t71* با API
+ادمین → ورود → فرود روی خانه (جلسه ۶۸) → تب بیشتر → همان تایل و بخش؛
+navigator.serviceWorker.getRegistration() = ثبت‌شده با scope / و controller
+فعال؛ صفر خطای کنسول/صفحه. اسکرین‌شات بخش نصب گرفته شد.
+
+**تست (`scripts/test_session_71.sh` — بدون seed؛ build محلی پورت 3100):**
+۲۵ PASS / ۰ FAIL: manifest (نام/start_url/display/dir-lang/۴ آیکون)، ۴
+آیکون با اندازهٔ درست، sw.js (+نبود کش API)، متاهای HTML (هر دو متای
+capable، status-bar-style، title، apple-touch-icon، manifest، ثبت SW،
+theme-color، viewport-fit=cover، mobile-shell)، رگرسیون /login و /.
+lint(eslint)/tsc/build سبز. db.json بعد از تست بذر عضو t71* داشت؛ با
+`git restore data/db.json` به حالت کامیت‌شده برگشت.
+
+**نکات فنی برای جلسه‌های بعد:**
+- بازسازی آیکون‌ها بعد از هر تغییر لوگو: `python3 scripts/make_pwa_icons.py`
+  (ورودی public/logo.png، خروجی‌ها همان بالا).
+- برای تغییر نام/رنگ/آیکون اپ فقط `public/manifest.webmanifest` و layout
+  ریشه را عوض کن؛ start_url /mobile است (اپ نصب‌شده از پوستهٔ موبایل باز
+  می‌شود) و scope / تا /admin هم در دسترس بماند.
+- سرویس‌ورکر شبکه‌اول است و چیزی precache نمی‌کند؛ اگر روزی آفلاین کامل
+  خواستی، فقط بخش fetch در `public/sw.js` را گسترش بده و CACHE را به
+  نسخهٔ بعدی (v2) ببر تا کش کهنه پاک شود.
+- متای apple-mobile-web-app-capable دستی در layout ریشه است چون Next 16
+  خودش نمی‌سازد؛ اگر نسخه‌ای آمد که خودش می‌سازد، حذف دستی بی‌ضرر است.
+- تایل نصب اپ برای مدیر هم هست (بدون memberOnly) — عمدی: مدیر هم روی گوشی
+  خودش اپ را نصب می‌کند.
+
+**وضعیت پوش (جلسه ۷۱):** commit این جلسه با توکن GitHub کاربر (URL
+یک‌بارمصرف) به origin/main پوش می‌شود و با `git ls-remote origin main` ==
+HEAD محلی تأیید می‌گردد؛ توکن در هیچ فایل، remote یا commit ذخیره نمی‌شود.
+آمادهٔ درخواست بعدی کاربر.

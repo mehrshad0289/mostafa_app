@@ -45,7 +45,7 @@ export default function LoginPage() {
     "w-full rounded-xl border border-zinc-200 bg-transparent px-3 py-3 text-sm outline-none transition-colors focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-zinc-800 dark:focus:ring-primary-500/20";
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-gradient-to-b from-primary-100/70 via-zinc-50 to-zinc-50 p-4 dark:from-zinc-950 dark:via-black dark:to-black dark:text-zinc-50">
+    <main className="mobile-shell flex min-h-screen flex-col items-center justify-center gap-6 bg-gradient-to-b from-primary-100/70 via-zinc-50 to-zinc-50 p-4 dark:from-zinc-950 dark:via-black dark:to-black dark:text-zinc-50">
       <div className="flex flex-col items-center gap-2">
         <span className="grid size-14 place-items-center rounded-2xl bg-primary-600 text-2xl font-bold text-white shadow-lg shadow-primary-600/30 dark:bg-primary-500">
           م

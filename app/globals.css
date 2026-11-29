@@ -300,6 +300,18 @@ body {
   }
 }
 
+/* ---------- اپ موبایل نصب‌شده (جلسه ۷۱) ----------
+   وقتی فَم بانک از صفحهٔ اصلی گوشی باز می‌شود (display-mode: standalone)،
+   در iOS محتوا زیر نوار وضعیت می‌رود (status-bar-style=black-translucent و
+   viewport-fit=cover)؛ پس بالای پوسته به‌اندازهٔ ناحیهٔ امن فاصله می‌گیرد.
+   فاصلهٔ پایین را نوار ناوبری خودش با env(safe-area-inset-bottom) حل کرده
+   (BottomNav). در مرورگر عادی inset صفر است و هیچ چیز عوض نمی‌شود. */
+@media (display-mode: standalone) {
+  .mobile-shell {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
 /* چاپ گزارش (استپ ۱۷): با دکمه «چاپ گزارش» فقط بخش گزارش‌ها چاپ می‌شود —
    بقیه صفحه (header/تب‌ها/آمار) با data-noprint پنهان می‌شود */
 @media print {

@@ -14,6 +14,7 @@ export type SettingsSection =
   | "messages"
   | "fund"
   | "guide"
+  | "install"
   | "about";
 
 /** مقصد ناوبری داخل پوسته موبایل — همه صفحه‌ها با همین قرارداد به هم می‌روند

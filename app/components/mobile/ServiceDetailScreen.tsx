@@ -5,6 +5,7 @@ import ClayIcon, { type ClayIconName } from "./ClayIcon";
 import HouseLogo from "./HouseLogo";
 import MemberGuide from "./SystemGuide";
 import BackupSection from "./BackupSection";
+import InstallAppSection from "./InstallAppSection";
 import MessagesSection from "./MessagesSection";
 import AppearanceSettings from "@/app/components/bank/AppearanceSettings";
 import type { SettingsSection } from "./nav";
@@ -43,6 +44,7 @@ const SECTION_DEFS: SectionDef[] = [
   { key: "deposits", title: "اطلاعات واریز", icon: "wallet" },
   { key: "fund", title: "تنظیمات بانک", icon: "settings", adminOnly: true },
   { key: "guide", title: "راهنما", icon: "info" },
+  { key: "install", title: "نصب اپ روی گوشی", icon: "download" },
   { key: "about", title: "درباره فَم بانک", icon: "info" },
 ];
 
@@ -391,6 +393,9 @@ export default function ServiceDetailScreen({ me, section, onBack }: Props) {
       {section === "guide" && (
         <MemberGuide />
       )}
+
+      {/* جلسه ۷۱ — بخش نصب اپ موبایل (PWA): دکمهٔ نصب مستقیم + راهنمای اندروید/iOS */}
+      {section === "install" && <InstallAppSection />}
 
       {section === "about" && (
         <div className="space-y-3">
