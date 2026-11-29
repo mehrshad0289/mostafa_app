@@ -107,8 +107,11 @@ export default function ServicesScreen({ me, section, onSectionChange }: Service
   }
 
   /* ---------- گرید تخت مربع‌های خدمات ---------- */
+  /* جلسه ۷۲ (به درخواست کاربر — «اندازهٔ تمام صفحات یکسان باشد») ریشهٔ تب
+     بیشتر هم پدینگ پایین همان بقیهٔ صفحات (pb-6) گرفت و مودال خروج هم
+     max-w-md شد تا هم‌قامت بقیهٔ پنجره‌های بازشو باشد. */
   return (
-    <div className="space-y-5 px-4 pt-4">
+    <div className="space-y-5 px-4 pb-6 pt-4">
       {/* جلسه ۶۶ — مستطیل یک‌تیکهٔ برند فم بانک (فقط عضو / تب «بیشتر»):
           زمینهٔ گرادیان سرمه‌ای همان لوگو + لوگوی مربعی در راست + نام برند */}
       {!isAdmin && (
@@ -168,7 +171,7 @@ export default function ServicesScreen({ me, section, onSectionChange }: Service
       {/* مودال تأیید خروج */}
       {confirmLogout && (
         <div data-swipe-ignore className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-3xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-950">
             <ClayIcon name="logout" size={48} tone={["#FCA9A9", "#D95050"]} />
             <h3 className="mt-3 text-sm font-bold">خروج از حساب</h3>
             <p className="mt-1.5 text-xs leading-6 text-zinc-600 dark:text-zinc-400">

@@ -1040,13 +1040,17 @@ export default function DashboardView({
       )}
 
       {/* جلسه ۳۹ — سوایپ افقی بین بخش‌ها + انیمیشن ورود کشویی؛ هر بخش با کلید
-          خودش remount می‌شود (مودال‌ها بیرون این main هستند و مختل نمی‌شوند) */}
+          خودش remount می‌شود (مودال‌ها بیرون این main هستند و مختل نمی‌شوند).
+          جلسه ۷۲ (به درخواست کاربر — «اندازهٔ تمام صفحات یکسان باشد») فاصلهٔ
+          بالای همهٔ صفحات این داشبورد در حالت embedded از pt-3 به pt-4 رسید تا
+          دقیقاً برابر تب «بیشتر» و جزئیات خدمات (pt-4) باشد؛ هیروی خانه هم
+          با -mt-4 جبران شد تا مثل قبل به لبهٔ بالای صفحه بچسبد. */}
       <main
         key={tab}
         {...dashSwipe}
         className={
           (embedded
-            ? "w-full space-y-4 px-4 pb-6 pt-3"
+            ? "w-full space-y-4 px-4 pb-6 pt-4"
             : "mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 py-5") +
           (navDir === "prev" ? " page-in-prev" : " page-in-next")
         }
@@ -1079,7 +1083,7 @@ export default function DashboardView({
                 زیر آن خوش‌آمد «سلام {نام} عزیز / به فَم بانک خوش آمدید» سمت راست
                 و تصویر سه‌بعدی سمت چپ؛ لبهٔ پایین با موج به زمینهٔ روشن می‌رسد.
                 ساعت زنده (جلسه ۶۶) حذف شد — در عکس کاربر ساعت نیست */}
-            <div className="relative -mx-4 -mt-3 overflow-hidden text-white">
+            <div className="relative -mx-4 -mt-4 overflow-hidden text-white">
               <img
                 src="/hero-banner.png"
                 alt=""
@@ -1257,7 +1261,11 @@ export default function DashboardView({
                 «بیشتر» (جلسه ۶۶) با شعار «فم بانک امن و سریع در کنار خانواده»
                 که کلمه‌به‌کلمه و سریع ظاهر می‌شود (ServicesBrandBanner) */}
             <ServicesBrandBanner />
-            <div className="mx-auto grid w-full max-w-[21rem] grid-cols-2 gap-3">
+            {/* جلسه ۷۲ (به درخواست کاربر — «وقتی کشویی باز می‌کنی یک اندازه
+                باشند») سقف قدیمی max-w-[21rem] حذف شد — گرید ۲×۲ حالا تمام‌عرض
+                است و با نوار برند بالای خودش و عرض محتوای همهٔ صفحات دیگر
+                (بخش‌های سهام/تسهیلات/واریز/متفرقه، خانه، بیشتر) هم‌قامت است. */}
+            <div className="grid w-full grid-cols-2 gap-3">
               {HOME_TILES.map((t) => {
                 const [toneA, toneB] = toneForIcon(t.icon);
                 // جلسه ۳۸: نقطهٔ هشدار روی مربع سهام/تسهیلات وقتی یادآوری فعال است
@@ -2262,7 +2270,10 @@ function RequestRow({ title, subtitle, status, approved, onClick, hint }: { titl
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div data-swipe-ignore className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
+      {/* جلسه ۷۲ — هم‌قامتی مودال‌های یوزر: مثل پنل زنگوله/گزارش‌ها/ادمین
+          (max-w-md + max-h-[85vh] + rounded-3xl) تا همهٔ پنجره‌های بازشو
+          یک اندازه و یک گردی گوشه داشته باشند */}
+      <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-sm font-semibold">{title}</h3>
           <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-600">

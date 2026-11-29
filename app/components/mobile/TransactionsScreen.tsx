@@ -455,7 +455,9 @@ export default function TransactionsScreen({ me, onNavigate }: TransactionsScree
   ];
 
   return (
-    <div className="pb-4">
+    /* جلسه ۷۲ (به درخواست کاربر — «اندازهٔ تمام صفحات یکسان باشد») پدینگ پایین
+       صفحهٔ گزارش‌ها هم همان بقیهٔ صفحات پوسته (pb-6) شد */
+    <div className="pb-6">
       {/* هدر سرمه‌ای موجودی */}
       <div className="relative overflow-hidden rounded-b-[2rem] bg-gradient-to-bl from-primary-600 via-primary-800 to-primary-950 px-5 pb-16 pt-4 text-white">
         <div className="pointer-events-none absolute -left-10 -top-10 size-36 rounded-full bg-white/5" />

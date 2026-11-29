@@ -154,7 +154,9 @@ export default function ServiceDetailScreen({ me, section, onBack }: Props) {
   const def = SECTION_DEFS.find((d) => d.key === section);
 
   return (
-    <div className="px-4 pt-4">
+    /* جلسه ۷۲ (به درخواست کاربر — «اندازهٔ تمام صفحات یکسان باشد») پدینگ پایین
+       همان بقیهٔ صفحات پوسته (pb-6) شد تا همهٔ صفحه‌ها یک قالب داشته باشند */
+    <div className="px-4 pb-6 pt-4">
       <div className="mb-4 flex items-center gap-2">
         <button
           type="button"
