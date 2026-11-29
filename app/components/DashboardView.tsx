@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, RECEIPT_COMPRESS_THRESHOLD_BYTES, RECEIPT_MAX_CHARS, RECEIPT_RAW_MAX_BYTES, shareDeadlineState } from "@/lib/bank";
 import { isWithdrawType } from "@/lib/deposit-types";
@@ -77,6 +77,60 @@ const HOME_TILES: { key: TabKey; label: string; icon: ClayIconName }[] = [
   { key: "deposit", label: "واریز", icon: "wallet" },
   { key: "misc", label: "متفرقه", icon: "swap" },
 ];
+
+/**
+ * جلسه ۶۹ (به درخواست کاربر — «این عنوان را (فم بانک امن و سریع در کنار
+ * خانواده) ی نوار بالا در قسمت خدمات یوزر بساز … مانند نواری که در بخش بیشتر
+ * ساختی … عنوان کلمه به کلمه ولی سریع بر روی نوار ظاهر شود») — نوار برند بالای
+ * ریشهٔ تب «خدمات» یوزر (نمای shortcuts): همان سبک مستطیل یک‌تیکهٔ تب «بیشتر»
+ * (ServicesScreen، جلسه ۶۶) با زمینهٔ گرادیان سرمه‌ای + هاله‌های محو + لوگو،
+ * و شعار «فم بانک امن و سریع در کنار خانواده» که کلمه‌به‌کلمه و سریع روی نوار
+ * ظاهر می‌شود — هر کلمه هر ~۱۷۰ms با انیمیشن محو+بالاآمدن نرم ظاهر می‌شود
+ * (کل شعار ~۱٫۴ ثانیه)؛ جای همهٔ کلمه‌ها از ابتدا رزرو است تا چیدمان نپرد.
+ * انیمیشن هر بار که ریشهٔ تب «خدمات» باز می‌شود از نو پخش می‌شود (remount).
+ */
+const BANNER_WORDS = ["فم", "بانک", "امن", "و", "سریع", "در", "کنار", "خانواده"];
+
+function ServicesBrandBanner() {
+  /** تعداد کلمه‌های نمایان — با تایمر ~۱۷۰ms یکی‌یکی بالا می‌رود (سریع) */
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    // setState داخل callback تایمر است (نه sync در effect) تا با قانون
+    // eslint react-hooks/set-state-in-effect سازگار بماند (الگوی جلسه ۶۴)
+    const timer = setInterval(() => {
+      setShown((s) => {
+        if (s >= BANNER_WORDS.length) {
+          clearInterval(timer);
+          return s;
+        }
+        return s + 1;
+      });
+    }, 170);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div
+      className="relative overflow-hidden rounded-3xl px-4 py-5 text-white shadow-lg shadow-primary-950/30"
+      style={{ background: "linear-gradient(140deg, #212F5A 0%, #0F1B3D 78%)" }}
+    >
+      <div aria-hidden className="pointer-events-none absolute -top-10 left-6 size-32 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.22), transparent)" }} />
+      <div aria-hidden className="pointer-events-none absolute -bottom-12 right-10 size-32 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.16), transparent)" }} />
+      <div className="relative flex items-center gap-3.5">
+        <HouseLogo size={58} />
+        <p className="min-w-0 text-lg font-black leading-7">
+          {BANNER_WORDS.map((w, i) => (
+            <Fragment key={i}>
+              <span className={i < shown ? "word-in inline-block" : "inline-block opacity-0"}>
+                {w}
+              </span>
+              {i < BANNER_WORDS.length - 1 ? " " : null}
+            </Fragment>
+          ))}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 const STATUS_LABEL: Record<PaymentRequest["status"], string> = {
   pending: "در انتظار تأیید",
@@ -1199,6 +1253,10 @@ export default function DashboardView({
             می‌آید؛ نقطهٔ هشدار یادآوری (جلسه ۳۸) حفظ شده */}
         {tab === "shortcuts" && (
           <section className="space-y-4">
+            {/* جلسه ۶۹ — نوار برند بالای تب «خدمات» یوزر: همان سبک نوار تب
+                «بیشتر» (جلسه ۶۶) با شعار «فم بانک امن و سریع در کنار خانواده»
+                که کلمه‌به‌کلمه و سریع ظاهر می‌شود (ServicesBrandBanner) */}
+            <ServicesBrandBanner />
             <div className="mx-auto grid w-full max-w-[21rem] grid-cols-2 gap-3">
               {HOME_TILES.map((t) => {
                 const [toneA, toneB] = toneForIcon(t.icon);
