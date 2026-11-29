@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import AdminBell from "@/app/components/admin/AdminBell";
 import ClayIcon, { toneForSeed, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
 import LiveClock from "@/app/components/mobile/LiveClock";
@@ -138,15 +139,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <div aria-hidden className="pointer-events-none absolute -top-12 left-16 size-44 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.25), transparent)" }} />
         <div aria-hidden className="pointer-events-none absolute -bottom-16 right-24 size-40 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.25), transparent)" }} />
         <div aria-hidden className="pointer-events-none absolute -top-8 left-1/2 size-28 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(186,230,253,0.15), transparent)" }} />
-        {/* جلسه ۴۸: فاصلهٔ عمودی ردیف اصلی هدر بیشتر شد تا فشردگی کمتر باشد
-            — به درخواست کاربر (2026-11-29): آیکون براق زنگولهٔ سمت چپ هدر حذف
-            شد (اعلان‌ها از منوی کناری/کشویی با نشان قرمز در دسترس‌اند)، لوگوی
-            نوار بالا یک پله کوچکتر شد و نوار بالا کمی بالاتر نشست */}
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-2 pb-2.5">
+        {/* جلسه ۷۶ (اصلاح اشتباه جلسه ۷۵ — به درخواست کاربر): زنگولهٔ اعلان‌ها
+            به هدر برگشت، دکمهٔ قرمز فلش‌دار «خروج» از نوار بالا حذف شد (خروج
+            از «فهرست» موبایل و منوی کناری دسکتاپ در دسترس است)، آیکون‌های
+            نوار بالا یک پله کوچکتر شدند و نوار بالا باز هم بالاتر نشست */}
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-1.5 pb-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            {/* جلسه ۴۱: آیکون‌های ردیف بالای هدر یک پله کوچکتر شدند (به درخواست
-                کاربر برای کمتر شدن فشردگی فضای بالای صفحه) */}
-            <HouseLogo size={32} />
+            {/* جلسه ۴۱ + ۷۶: آیکون‌های ردیف بالای هدر یک پله کوچکتر شدند (به
+                درخواست کاربر برای کمتر شدن فشردگی فضای بالای صفحه) */}
+            <HouseLogo size={28} />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="truncate text-[15px] font-bold leading-5">فَم بانک</h1>
@@ -160,28 +161,22 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {/* جلسه ۷۶ — زنگولهٔ اعلان‌های ادمین (جلسه ۵۱) دوباره سر جای خودش
+                در نوار بالا نشست؛ اشتباه جلسه ۷۵ اصلاح شد */}
+            <AdminBell />
             <span className="max-w-[9rem] truncate text-xs text-white/80">{displayName}</span>
             <span
               className="clay"
-              style={{ width: 34, height: 34, background: `linear-gradient(140deg, ${avatarTone[0]}, ${avatarTone[1]})` }}
+              style={{ width: 30, height: 30, background: `linear-gradient(140deg, ${avatarTone[0]}, ${avatarTone[1]})` }}
             >
-              <span className="relative z-10 text-xs font-bold text-white">{displayName.trim().charAt(0)}</span>
+              <span className="relative z-10 text-[11px] font-bold text-white">{displayName.trim().charAt(0)}</span>
             </span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="clay-press grid size-8 place-items-center rounded-full bg-red-500/15 text-red-300 ring-1 ring-inset ring-red-400/30 transition hover:bg-red-500/25 hover:text-red-200"
-              title="خروج"
-              aria-label="خروج"
-            >
-              <ClayIcon name="logout" size={19} ghost ghostColor="currentColor" />
-            </button>
           </div>
         </div>
 
         {/* نوار روز/تاریخ/ساعت زنده (جلسه ۲۷) — روی زمینه آبی روشن با نسخهٔ پررنگ؛
             جلسه ۴۸: فاصلهٔ پایینی بیشتر تا خط جداکننده پایین‌تر بنشیند */}
-        <div className="relative mx-auto flex max-w-6xl justify-center px-4 pb-3" data-noprint>
+        <div className="relative mx-auto flex max-w-6xl justify-center px-4 pb-2.5" data-noprint>
           <LiveClock light />
         </div>
 
@@ -189,7 +184,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             افقی فشرده، «خانه» به‌صورت ثابت می‌ماند و بقیه سر فصل‌ها در یک
             لیست کشویی هستند که با لمس دکمهٔ سه‌خط بالای صفحه باز می‌شود.
             جلسه ۵۰: عنوان دکمه به درخواست کاربر «فهرست» شد (قبلاً «بخش‌ها»). */}
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pb-3.5 md:hidden" data-noprint>
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pb-3 md:hidden" data-noprint>
           <Link
             href="/admin"
             onClick={() => setMenuOpen(false)}
@@ -201,7 +196,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 : "border border-white/25 bg-white/15 p-2 text-white hover:bg-white/25"
             }`}
           >
-            <ClayIcon name="home" size={20} ghost ghostColor={pathname === "/admin" ? "currentColor" : "#fff"} />
+            <ClayIcon name="home" size={18} ghost ghostColor={pathname === "/admin" ? "currentColor" : "#fff"} />
             {/* جلسه ۴۹: در بخش‌های دیگر فقط آیکون خانه دیده می‌شود؛ کلمه «خانه"
                 فقط روی خود صفحهٔ خانه نمایش داده می‌شود (به درخواست کاربر) */}
             {pathname === "/admin" ? "خانه" : null}
@@ -219,9 +214,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           >
             {/* سه خط هامبرگر — با لمس، لیست بخش‌ها باز/بسته می‌شود */}
             <span className="flex flex-col gap-[3px]" aria-hidden>
-              <span className={`h-[2px] w-4 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
-              <span className={`h-[2px] w-4 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
-              <span className={`h-[2px] w-4 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
+              <span className={`h-[2px] w-3.5 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
+              <span className={`h-[2px] w-3.5 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
+              <span className={`h-[2px] w-3.5 rounded-full ${menuOpen ? "bg-primary-700" : "bg-white"}`} />
             </span>
             {menuOpen ? "بستن فهرست" : "فهرست"}
           </button>
@@ -257,6 +252,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   </Link>
                 );
               })}
+              {/* جلسه ۷۶ — با حذف دکمهٔ قرمز خروج از نوار بالا، خروج در موبایل
+                  از انتهای همین فهرست در دسترس است (دسکتاپ: منوی کناری) */}
+              <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" aria-hidden />
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="clay-press flex w-full items-center gap-2.5 rounded-2xl bg-red-500/10 px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-500/20 dark:text-red-400"
+              >
+                <ClayIcon name="logout" size={26} ghost ghostColor="currentColor" />
+                خروج از حساب
+              </button>
             </div>
           </nav>
         )}

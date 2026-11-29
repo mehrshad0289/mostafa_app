@@ -137,16 +137,17 @@ export default function AdminBell() {
         onClick={() => void openPanel()}
         title="اعلان‌ها — درخواست‌ها، تسهیلات، حساب‌های واریز و پیام‌های اعضا"
         aria-label={`اعلان‌های خوانده‌نشده: ${faCount(total)}`}
-        className="clay-press relative grid size-8 place-items-center rounded-full transition"
+        className="clay-press relative grid size-7 place-items-center rounded-full transition"
       >
-        {/* زنگولهٔ طلایی — هم‌سبک جلسه ۴۱ */}
-        <ClayIcon name="bell" size={24} tone={GOLD_TONE} />
+        {/* زنگولهٔ طلایی — هم‌سبک جلسه ۴۱؛ جلسه ۷۶: با بازگشت به هدر، یک پله
+            کوچکتر شد (size-7 / گلیف ۲۱) تا با بقیه آیکون‌های نوار بالا هم‌قامت بماند */}
+        <ClayIcon name="bell" size={21} tone={GOLD_TONE} />
         {total > 0 && (
           <>
-            <span className="absolute -left-1 -top-1 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+            <span className="absolute -left-1.5 -top-1 grid min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">
               {faCount(total)}
             </span>
-            <span className="absolute -left-1 -top-1 size-2.5 animate-pulse rounded-full bg-red-500" />
+            <span className="absolute -left-1.5 -top-1 size-2 animate-pulse rounded-full bg-red-500" />
           </>
         )}
       </button>
