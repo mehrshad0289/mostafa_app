@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import AdminBell from "@/app/components/admin/AdminBell";
 import ClayIcon, { toneForSeed, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
 import LiveClock from "@/app/components/mobile/LiveClock";
@@ -139,12 +138,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <div aria-hidden className="pointer-events-none absolute -top-12 left-16 size-44 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(56,189,248,0.25), transparent)" }} />
         <div aria-hidden className="pointer-events-none absolute -bottom-16 right-24 size-40 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(125,211,252,0.25), transparent)" }} />
         <div aria-hidden className="pointer-events-none absolute -top-8 left-1/2 size-28 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(186,230,253,0.15), transparent)" }} />
-        {/* جلسه ۴۸: فاصلهٔ عمودی ردیف اصلی هدر بیشتر شد تا فشردگی کمتر باشد */}
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5">
+        {/* جلسه ۴۸: فاصلهٔ عمودی ردیف اصلی هدر بیشتر شد تا فشردگی کمتر باشد
+            — به درخواست کاربر (2026-11-29): آیکون براق زنگولهٔ سمت چپ هدر حذف
+            شد (اعلان‌ها از منوی کناری/کشویی با نشان قرمز در دسترس‌اند)، لوگوی
+            نوار بالا یک پله کوچکتر شد و نوار بالا کمی بالاتر نشست */}
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pt-2 pb-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {/* جلسه ۴۱: آیکون‌های ردیف بالای هدر یک پله کوچکتر شدند (به درخواست
                 کاربر برای کمتر شدن فشردگی فضای بالای صفحه) */}
-            <HouseLogo size={40} />
+            <HouseLogo size={32} />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="truncate text-[15px] font-bold leading-5">فَم بانک</h1>
@@ -158,11 +160,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {/* جلسه ۵۱ — زنگولهٔ ادمین به «همهٔ» انواع پیام پاسخ می‌دهد
-                (درخواست‌های پرداخت، درخواست‌های تسهیلات، حساب‌های واریز
-                ارسال‌شده و پیام‌های اعضا) و با لمس پنل اعلان‌ها باز می‌شود؛
-                قبلاً فقط درخواست‌ها را می‌شمرد و مستقیم می‌پرید */}
-            <AdminBell />
             <span className="max-w-[9rem] truncate text-xs text-white/80">{displayName}</span>
             <span
               className="clay"
@@ -184,7 +181,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
         {/* نوار روز/تاریخ/ساعت زنده (جلسه ۲۷) — روی زمینه آبی روشن با نسخهٔ پررنگ؛
             جلسه ۴۸: فاصلهٔ پایینی بیشتر تا خط جداکننده پایین‌تر بنشیند */}
-        <div className="relative mx-auto flex max-w-6xl justify-center px-4 pb-4" data-noprint>
+        <div className="relative mx-auto flex max-w-6xl justify-center px-4 pb-3" data-noprint>
           <LiveClock light />
         </div>
 
