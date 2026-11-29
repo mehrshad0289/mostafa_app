@@ -4,6 +4,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminShell from "@/app/components/admin/AdminShell";
+// جلسه ۷۴ — نوار «سرچ کلی» بالای هیروی صفحهٔ اول ادمین (به درخواست کاربر)
+import GlobalSearch from "@/app/components/GlobalSearch";
 import ClayIcon, { toneForIcon, type ClayIconName, type ClayTone } from "@/app/components/mobile/ClayIcon";
 import { useAlertDismissed, useAlertSetVisible } from "@/app/components/useAlertDismiss";
 import { jalaliParts } from "@/lib/bank";
@@ -727,6 +729,10 @@ export default function AdminDashboardPage() {
   return (
     <AdminShell>
       <div className="space-y-6">
+        {/* جلسه ۷۴ (به درخواست کاربر — «دکمه سرچ کلی بالای سر صفحه اول حتما
+            گذاشته شود») — نوار جستجوی کلی بالای هیرو، اولین عنصر صفحهٔ اول */}
+        <GlobalSearch variant="bar" />
+
         {/* جلسه ۶۰ — هیرو خوش‌آمدگویی با تصویر سه‌بعدی طبق طراحی PDF کاربر:
             «سلام مدیر عزیز / به سامانه فم بانک خوش آمدید» + موجودی بانک */}
         <div className="relative overflow-hidden rounded-3xl shadow-lg shadow-primary-900/20">

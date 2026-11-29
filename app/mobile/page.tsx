@@ -10,6 +10,8 @@ import LiveClock from "@/app/components/mobile/LiveClock";
 import { useBackGuardRoot, useBackHandler } from "@/app/components/mobile/backGuard";
 import BottomNav, { type MobileTab } from "@/app/components/mobile/BottomNav";
 import DashboardView, { type DashboardTab } from "@/app/components/DashboardView";
+// جلسه ۷۴ — نوار «سرچ کلی» بالای هیروی خانهٔ مدیر در پوستهٔ موبایل
+import GlobalSearch from "@/app/components/GlobalSearch";
 import ServicesScreen from "@/app/components/mobile/ServicesScreen";
 import TransactionsScreen from "@/app/components/mobile/TransactionsScreen";
 import type { NavTarget, SettingsSection } from "@/app/components/mobile/nav";
@@ -568,6 +570,10 @@ function AdminMobileHome() {
 
   return (
     <div className="space-y-4 px-4 pt-4">
+      {/* جلسه ۷۴ (به درخواست کاربر — «دکمه سرچ کلی بالای سر صفحه اول حتما
+          گذاشته شود») — نوار جستجوی کلی بالای هیروی خانهٔ مدیر موبایل */}
+      <GlobalSearch variant="bar" />
+
       {/* جلسه ۶۰ — هیرو خوش‌آمدگویی مدیر با تصویر سه‌بعدی طبق طراحی PDF
           («سلام مدیر عزیز / به سامانه فم بانک خوش آمدید») + موجودی بانک */}
       <div className="relative overflow-hidden rounded-3xl shadow-md shadow-primary-900/20">

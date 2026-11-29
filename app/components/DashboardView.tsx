@@ -8,6 +8,8 @@ import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
+// جلسه ۷۴: دکمهٔ «سرچ کلی» وسط هیروی خانهٔ یوزر (به‌جای برچسب حذف‌شدهٔ حساب کاربری)
+import GlobalSearch from "@/app/components/GlobalSearch";
 // جلسه ۵۴: گارد دکمهٔ برگشت گوشی — مودال‌ها/تب‌های این داشبورد هم لایه حساب می‌شوند
 import { useBackGuardRoot, useBackHandler } from "@/app/components/mobile/backGuard";
 // جلسه ۵۲: راهنما دیگر در خانه رندر نمی‌شود؛ مربع «راهنما» در خدمات است.
@@ -1079,10 +1081,13 @@ export default function DashboardView({
                 ناحیهٔ آبی تمام‌عرض بالا = تصویر هیرو (گوشی+سپر+برگ‌ها، جلسه ۶۰)
                 به‌عنوان پس‌زمینه + گرادیان هم‌رنگ روی آن؛ ردیف اول: دایرهٔ لوگوی
                 فم بانک بالا-راست (درخواست «فقط در دایره‌ی بالا سمت راست آرم فم
-                بانک») + برچسب «حساب کاربری» وسط + زنگولهٔ اعلان‌ها بالا-چپ؛
-                زیر آن خوش‌آمد «سلام {نام} عزیز / به فَم بانک خوش آمدید» سمت راست
-                و تصویر سه‌بعدی سمت چپ؛ لبهٔ پایین با موج به زمینهٔ روشن می‌رسد.
-                ساعت زنده (جلسه ۶۶) حذف شد — در عکس کاربر ساعت نیست */}
+                بانک») + زنگولهٔ اعلان‌ها بالا-چپ؛ جلسه ۷۴ (به درخواست کاربر —
+                «در پنل یوزر همه کلمه حساب کاربری حذف شود بجای آن دکمه سرچ کلی
+                قرار گیرد»): برچسب وسط ردیف حذف و دکمهٔ قرصی «جستجو» (سرچ کلی،
+                مودال GlobalSearch) به‌جای آن نشست؛ زیر آن خوش‌آمد «سلام {نام} عزیز /
+                به فَم بانک خوش آمدید» سمت راست و تصویر سه‌بعدی سمت چپ؛ لبهٔ پایین
+                با موج به زمینهٔ روشن می‌رسد. ساعت زنده (جلسه ۶۶) حذف شد — در عکس
+                کاربر ساعت نیست */}
             <div className="relative -mx-4 -mt-4 overflow-hidden text-white">
               <img
                 src="/hero-banner.png"
@@ -1097,7 +1102,9 @@ export default function DashboardView({
               <div className="relative px-4 pb-12 pt-4">
                 <div className="flex items-center gap-3">
                   <HouseLogo size={50} shape="circle" />
-                  <p className="min-w-0 flex-1 text-center text-[15px] font-bold drop-shadow-sm">حساب کاربری</p>
+                  {/* جلسه ۷۴ (به درخواست کاربر) — به‌جای برچسب «حساب کاربری»، دکمهٔ
+                      سرچ کلی (GlobalSearch) وسط ردیف هیرو نشسته است */}
+                  <GlobalSearch variant="hero" />
                   <MemberBell />
                 </div>
                 <div className="mt-3">

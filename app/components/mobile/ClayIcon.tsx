@@ -40,7 +40,8 @@ export type ClayIconName =
   | "phone"
   | "star"
   | "note"
-  | "more";
+  | "more"
+  | "search";
 
 export type ClayTone = [string, string];
 
@@ -89,12 +90,22 @@ const TONES: Record<ClayIconName, ClayTone> = {
   note: ["#F6A8CF", "#D65CA2"],
   // جلسه ۶۶ — آیکون تب «بیشتر» نوار پایین یوزر (سه‌نقطه)
   more: ["#C3AEF5", "#8460D6"],
+  // جلسه ۷۴ — آیکون «سرچ کلی» (ذره‌بین): دکمهٔ جستجوی کلی در هیروی یوزر
+  // و بالای صفحهٔ اول ادمین (هم‌خانوادهٔ آبی روشن آیکون home)
+  search: ["#9CC6FF", "#4C82E0"],
 };
 
 const G = (d: string) => <path d={d} />;
 
 /** گلیف سفید داخل هر آیکون — شبکه ۲۴×۲۴ با خط گرد */
 const GLYPHS: Record<ClayIconName, React.ReactNode> = {
+  // جلسه ۷۴ — ذره‌بین «سرچ کلی» (دایره + دستهٔ کج)
+  search: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.2" />
+      <path d="M15.3 15.3 20 20" />
+    </>
+  ),
   home: (
     <>
       {G("M3.5 11.5 12 4l8.5 7.5")}
