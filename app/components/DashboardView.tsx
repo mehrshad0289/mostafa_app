@@ -1141,9 +1141,11 @@ export default function DashboardView({
               </div>
             </div>
 
-            {/* ۳) سه کارت آماری — دقیقاً طبق عکس کاربر: «سهم شما» آبی، «مبلغ وام»
-                سبز و «وام شما» صورتی (تعداد، «۱ فقره») با آیکون‌های سه‌بعدی هم‌سبک
-                تصاویر جلسه ۶۰؛ پس‌زمینهٔ هر کارت = تصویر خودش، متن دو خطی پایین */}
+            {/* ۳) سه کارت آماری — «سهم شما» آبی، «مبلغ وام» سبز و «وام شما» بنفش
+                (تعداد، «۱ فقره»)؛ جلسه ۷۵ (به درخواست کاربر): کارت «وام شما» از
+                قساط‌بان خوکچه‌ای صورتی بچگانه به عقاب سفالی بنفش بالغ تغییر کرد
+                (stat-loan-count.png بازتولید شد) — ترکیب‌بندی: مجسمه در نیمهٔ
+                بالایی، یک‌سوم پایین ساده برای متن */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
                 <img src="/stat-shares.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
