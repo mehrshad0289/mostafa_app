@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">فَم بانک</string>
+    <string name="download_started">دانلود در پوشهٔ Downloads شروع شد</string>
+    <string name="download_unsupported">دریافت این فایل در اپ پشتیبانی نمی‌شود؛ لطفاً از مرورگر استفاده کنید</string>
+    <string name="download_failed">دانلود ناموفق بود</string>
+    <string name="open_link_failed">برنامه‌ای برای باز کردن این پیوند پیدا نشد</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- رنگ تم برند از public/manifest.webmanifest (theme_color) -->
+    <color name="brand_navy">#1A46AF</color>
+    <!-- زمینهٔ آیکون adaptive (نمونه‌گرفته از لبهٔ icon-maskable-512) -->
+    <color name="ic_launcher_bg">#256CDF</color>
+</resources>

@@ -34,6 +34,19 @@
 
 ## وضعیت الان
 
+- تکمیل جلسهٔ هفتادوهفت (به درخواست کاربر — «از این وب یک نسخه اپلیکیشن با
+  پسوند apk بساز»): پوستهٔ اندروید WebView در پوشهٔ جدید `android/` ساخته شد و
+  APK امضاشدهٔ `FamBank-v1.0.apk` (~450KB) تولید شد — package `com.fambank.app`،
+  label «فَم بانک»، minSdk 24 / targetSdk 34، فقط مجوز INTERNET، آیکون
+  adaptive+legacy از آیکون‌های PWA موجود (بدون تصویر جدید)، اسپلش سرمه‌ای
+  #1a46af، شروع از `/mobile`، دکمهٔ برگشت گوشی = تاریخچهٔ WebView، صفحهٔ فارسی
+  «اتصال برقرار نشد» با «تلاش دوباره»، دانلود با DownloadManager. بیلد بدون
+  Gradle: `android/build_apk.sh` (aapt2 + ECJ روی JRE + d8 + zipalign +
+  apksigner؛ راهنما در `android/README.md`). keystore انتشار خارج از ریپو است
+  (رمز فقط در چت؛ قانون ۶). کد Next.js هیچ تغییری نکرد. پروداکشن همچنان DOWN
+  است (جلسهٔ ۷۳) — اپ تا وصل‌شدن دوبارهٔ Vercel صفحهٔ «اتصال برقرار نشد» را
+  نشان می‌دهد و بعد خودکار وصل می‌شود. جزئیات جلسهٔ هفتادوهفت در انتهای همین
+  فایل.
 - تکمیل جلسهٔ هفتادوشش (به درخواست کاربر — «زنگولو رو که اشتباه حذف کردی
   برگردون در نوار بالا ایگون فلش دار قرمز سمت چپ را حذف کن آیکون های نوار
   بالارو کوچکتر کن و نوار رو بالاتر ببر»): اشتباه جلسهٔ ۷۵ اصلاح شد —
@@ -4924,3 +4937,56 @@ HEAD محلی تأیید می‌گردد؛ توکن در هیچ فایل، remot
   اول pkill بعد build بعد start؛ اسکریپت تست فقط path می‌گیرد (نه URL کامل).
 - db.json دست‌نخورده (تست‌ها فقط خواندن/ورود بودند)؛ `bun.lock` ساخته‌شده توسط
   `bun install` روی clone حذف شد (lockfile رسمی پروژه package-lock.json است).
+
+### جلسه ۷۷ — نسخهٔ اندروید (APK) فَم بانک (به درخواست کاربر)
+
+- متن درخواست: «تز این وب یک نسخه اپیکیشن با پسوند apk بساز».
+- رویکرد: پوستهٔ WebView بدون تغییر در کد Next.js — کل منطق/داده سمت سایت
+  (`https://mostafaapp.vercel.app`) است و APK فقط آن را تمام‌صفحه با آیکون/نام
+  برند نشان می‌دهد؛ هر تغییر سایت بدون آپدیت APK داخل اپ می‌آید. بسته‌بندی
+  آفلاین اپ داخل APK ممکن نبود چون اپ به APIهای سرور + دیتابیس وابسته است.
+- پوشهٔ جدید `android/` (جزو بیلد Next.js نیست):
+  - `AndroidManifest.xml` — package `com.fambank.app`، versionCode 1 /
+    versionName 1.0، minSdk 24 (اندروید ۷+) / targetSdk 34، فقط مجوز `INTERNET`،
+    `usesCleartextTraffic=false`، `supportsRtl`، Activity با `configChanges`
+    (بدون ساخت مجدد روی چرخش) و `adjustResize` (کیبورد).
+  - `src/com/fambank/app/MainActivity.java` — WebView با JS + DOM storage،
+    زوم خاموش، `textZoom=100`؛ URL شروع `https://mostafaapp.vercel.app/mobile`
+    (مثل PWA؛ کاربر لاگین‌نشده را خود سایت به `/login` می‌برد)؛ ناوبری
+    http/https داخل اپ، بقیهٔ schemeها (tel:, mailto:, …) با Intent به اپ‌های
+    بیرونی؛ دکمهٔ برگشت گوشی = `goBack` WebView تا ریشه؛ دانلودهای معمولی با
+    DownloadManager (+Cookie، پیام‌های فارسی؛ blob/data فقط پیام راهنما)؛
+    `onReceivedError` فریم اصلی ← صفحهٔ HTML فارسی برنددار «اتصال برقرار نشد»
+    با دکمهٔ «تلاش دوباره» (برای وضعیت DOWN پروداکشن)؛ lifecycle کامل
+    (pause/resume/destroy).
+  - `res/` — تم با windowBackground/statusBar/navigationBar سرمه‌ای #1A46AF
+    (اسپلش برنددار در استارت سرد)؛ strings فارسی؛ آیکون adaptive
+    (`mipmap-anydpi-v26`) با foreground از `icon-maskable-*` و زمینهٔ #256CDF +
+    آیکون‌های legacy در ۵ density از `icon-512` — تولید با
+    `make_launcher_icons.py` از `public/pwa/` (بدون تصویر جدید).
+  - `build_apk.sh` — بیلد بدون Gradle روی JRE: aapt2 compile/link → ECJ
+    (`-source 1.8`؛ با `-source 11` ECJ در حالت ماژول java.lang را از
+    android.jar نمی‌بیند) → d8 → zip classes.dex → zipalign → apksigner
+    (sign + verify). رمز keystore از `KS_PASS` محیط می‌آید؛ `GEN_KEYSTORE=1`
+    فقط بار اول keystore می‌سازد. مسیر ابزارها با متغیرهای محیطی قابل تغییرند
+    (پیش‌فرض: ورک‌اسپیس ایجنت `/home/z/my-project/android-tools/` شامل
+    build-tools 34 در پوشهٔ `android-14`، platform `android-34/android.jar` و
+    `ecj.jar` از Maven Central).
+  - `README.md` — راهنمای فارسی بازساخت کامل.
+- خروجی: `android/out/FamBank.apk` (~450KB؛ gitignored) — `aapt2 dump badging`:
+  label «فَم بانک»، launchable `MainActivity`، آیکون در همهٔ densityها؛
+  `apksigner verify`: Verifies با v2+v3.
+- امضا: keystore انتشار **خارج از ریپو** در
+  `/home/z/my-project/mostafa-apk-keystore/fambank-release.keystore` (alias
+  `fambank`، RSA 2048، ۱۰۰۰۰ روز)؛ رمز فقط در چت به صاحب پروژه داده شد و در
+  گیت/دوکیومنت نیست (قانون ۶). fingerprint SHA-256 گواهی:
+  `fb3710bf4945f6989005d91f371d81823c0faeee33b010f3ab4747e5ab2a3dff`. آپدیت‌های
+  بعدی باید با همین keystore امضا شوند وگرنه اندروید آپدیت روی نصب قبلی را
+  نمی‌پذیرد (پاک‌نصب لازم می‌شود).
+- `.gitignore`: `/android/out/` اضافه شد.
+- تأیید: کد Next.js هیچ تغییری نکرد (lint/build سایت لازم نبود)؛ APK با
+  `aapt2 dump badging` + `apksigner verify` بررسی و تأیید شد. سایت همچنان DOWN
+  است (جلسهٔ ۷۳) — تا وصل‌شدن دوبارهٔ Vercel اپ صفحهٔ «اتصال برقرار نشد» را
+  می‌دهد و بعداً با «تلاش دوباره» خودکار وصل می‌شود.
+- قدم بعدی اختیاری: برای انتشار در گوگل‌پلی ساخت AAB لازم است (bundletool یا
+  Gradle wrap روی همین منابع)؛ برای نصب مستقیم (sideload) همین APK کافی است.

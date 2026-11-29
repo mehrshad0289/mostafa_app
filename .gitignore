@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# android apk build output (android/ folder)
+/android/out/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
