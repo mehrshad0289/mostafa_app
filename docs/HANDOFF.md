@@ -35,8 +35,9 @@
 ## وضعیت الان
 
 - تکمیل جلسهٔ هفتادوهفت (به درخواست کاربر — «از این وب یک نسخه اپلیکیشن با
-  پسوند apk بساز»): پوستهٔ اندروید WebView در پوشهٔ جدید `android/` ساخته شد و
-  APK امضاشدهٔ `FamBank-v1.0.apk` (~450KB) تولید شد — package `com.fambank.app`،
+  پسوند apk بساز»؛ + هات‌فیکس «فایل نصب میشود ولی باز نمیشود»): پوستهٔ اندروید
+  WebView در پوشهٔ جدید `android/` ساخته شد و APK امضاشدهٔ `FamBank-v1.1.apk`
+  (versionCode 2؛ ~450KB) تولید شد — package `com.fambank.app`،
   label «فَم بانک»، minSdk 24 / targetSdk 34، فقط مجوز INTERNET، آیکون
   adaptive+legacy از آیکون‌های PWA موجود (بدون تصویر جدید)، اسپلش سرمه‌ای
   #1a46af، شروع از `/mobile`، دکمهٔ برگشت گوشی = تاریخچهٔ WebView، صفحهٔ فارسی
@@ -4990,3 +4991,13 @@ HEAD محلی تأیید می‌گردد؛ توکن در هیچ فایل، remot
   می‌دهد و بعداً با «تلاش دوباره» خودکار وصل می‌شود.
 - قدم بعدی اختیاری: برای انتشار در گوگل‌پلی ساخت AAB لازم است (bundletool یا
   Gradle wrap روی همین منابع)؛ برای نصب مستقیم (sideload) همین APK کافی است.
+- **هات‌فیکس جلسهٔ ۷۷ (گزارش کاربر: «فایل نصب میشود ولی باز نمیشود»):** dexdump
+  داخل APK نسخهٔ ۱٫۰ ثابت کرد کلاس‌های داخلی ناشناس `MainActivity$1`
+  (WebViewClient) و `MainActivity$2` (DownloadListener) در `classes.dex` نیستند —
+  ورودی d8 فقط `R.class` + `R$*.class` + `MainActivity.class` بود، پس `onCreate`
+  با NoClassDefFoundError همان اول کرش می‌کرد (نصب سالم، باز شدن کرش). اصلاح:
+  ورودی d8 به گلب کامل `*.class` تغییر کرد (با کامنت هشدار در `build_apk.sh`)،
+  versionCode 2 / versionName 1.1 (مانیفست + فلگ‌های aapt2 link + README) و
+  بازساخت؛ dexdump حالا هر ۸ کلاس را نشان می‌دهد، badging و apksigner هم سبز.
+  خروجی جدید: `FamBank-v1.1.apk` — روی نسخهٔ ۱٫۰ نصب‌شده به‌عنوان آپدیت (همین
+  امضا) نصب می‌شود.

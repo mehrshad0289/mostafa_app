@@ -48,7 +48,9 @@ GEN_KEYSTORE=1 KS_PASS='...' bash android/build_apk.sh
 
 ## جزئیات فنی
 
-- `package`: `com.fambank.app` — `minSdk 24` (اندروید ۷+) — `targetSdk 34` — `versionCode 1`
+- `package`: `com.fambank.app` — `minSdk 24` (اندروید ۷+) — `targetSdk 34` —
+  `versionCode 2` / `versionName 1.1` (۱٫۰ باگ «نصب ولی کرش هنگام باز شدن» داشت:
+  کلاس‌های داخلی از dex افتاده بودند)
 - فقط مجوز `INTERNET`؛ `usesCleartextTraffic=false` (فقط https)
 - آیکون adaptive (اندروید ۸+) از `icon-maskable-*` + آیکون legacy از `icon-*`
 - `android/` جزو بیلد Next.js نیست و هیچ تاثیری روی سایت/دیپلوی ندارد

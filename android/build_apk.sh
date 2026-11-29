@@ -42,7 +42,7 @@ echo "[1/6] aapt2 compile + link"
   -R "$OUT/res.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code 1 --version-name 1.0 \
+  --version-code 2 --version-name 1.1 \
   --auto-add-overlay
 
 echo "[2/6] java compile (ECJ)"
@@ -52,11 +52,11 @@ java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 \
   "$HERE/src/com/fambank/app/MainActivity.java"
 
 echo "[3/6] dex (d8)"
+# مهم: کل *.class باید داده شود — شامل کلاس‌های داخلی ناشناس MainActivity$1/$2.
+# حذفشان = کرش آنی هنگام باز شدن اپ (باگ نسخهٔ 1.0 جلسهٔ ۷۷).
 "$BUILD_TOOLS/d8" --lib "$PLATFORM_JAR" --release --min-api 24 \
   --output "$OUT/dex" \
-  "$OUT/obj/com/fambank/app/R.class" \
-  "$OUT/obj/com/fambank/app/"R\$*.class \
-  "$OUT/obj/com/fambank/app/MainActivity.class"
+  "$OUT/obj/com/fambank/app/"*.class
 
 echo "[4/6] package classes.dex"
 (cd "$OUT/dex" && zip -q "$OUT/app-unsigned.apk" classes.dex)
