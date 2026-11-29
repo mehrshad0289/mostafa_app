@@ -95,12 +95,31 @@ type TileKey =
   | "loanInterest"
   | "totalShares"
   | "totalInterest"
-  | "members";
+  | "members"
+  | "miscTx";
+
+/** جلسه ۷۰ (به درخواست کاربر) — انواع «متفرقه» برای مربع جدید خانهٔ ادمین دسکتاپ:
+ *  همان تعریف مربع «تراکنش متفرقه»ٔ خانهٔ موبایل مدیر (ADMIN_MISC_TYPES در
+ *  app/mobile/page.tsx، جلسه ۵۹) — همهٔ تراکنش‌های دفتری مدیر + سود خودکار وام */
+const ADMIN_MISC_TYPES = new Set([
+  "misc",
+  "profit",
+  "loan_interest",
+  "withdraw_misc",
+  "installment",
+  "withdraw_share",
+  "withdraw_installment",
+  "withdraw_profit",
+]);
 
 /**
  * مربع‌های سه‌بعدی داشبورد ادمین — فقط آیکون و عنوان؛ هیچ عددی روی مربع‌ها
  * دیده نمی‌شود و اطلاعات هر مربع فقط بعد از لمس آن در کارت جزئیات نمایش
  * داده می‌شود (جلسه ۲۶ مرحله ۵).
+ * جلسه ۷۰ (به درخواست کاربر): مربع یازدهم «تراکنش متفرقه» اضافه شد — مشابه
+ * بقیه مربع‌ها با لمس، فهرست تراکنش‌های متفرقهٔ بانک (جمع واریز/برداشت +
+ * ردیف‌ها) در کارت جزئیات زیر شبکه باز می‌شود — جایگزین سبک لمسی برای پنل
+ * همیشگی متفرقهٔ دسکتاپ که جلسه ۶۵ حذف شده بود.
  */
 const TILES: { key: TileKey; label: string; icon: ClayIconName; variant?: TileVariant }[] = [
   { key: "unread", label: "درخواست‌های خوانده‌نشده", icon: "bell" },
@@ -113,6 +132,7 @@ const TILES: { key: TileKey; label: string; icon: ClayIconName; variant?: TileVa
   { key: "totalShares", label: "جمع سهم اعضا", icon: "deposit" },
   { key: "totalInterest", label: "سود ثبت‌شده", icon: "chart" },
   { key: "members", label: "اعضا", icon: "users" },
+  { key: "miscTx", label: "تراکنش متفرقه", icon: "swap" },
 ];
 
 /** مربع آماری سه‌بعدی — هم‌سبک با مربع‌های خانه پوسته یوزر (aspect-square + clay).
@@ -384,6 +404,8 @@ function FundChart({ data }: { data: { label: string; inSum: number; outSum: num
  * (اعضا / موجودی بانک / واریزی‌ها / تسهیلات) + مربع‌های سه‌بعدی لمسی + اعلان‌ها.
  * جلسه ۶۲ (به درخواست کاربر): خانهٔ ادمین کامل‌تر شد — نمودار ماهانهٔ واریز/برداشت
  * بانک + پنل «آخرین تراکنش‌ها» کنار هم (جلسه ۶۴: پنل متفرقهٔ دسکتاپ به درخواست کاربر حذف شد).
+ * جلسه ۷۰ (به درخواست کاربر): مربع «تراکنش متفرقه» مثل بقیه مربع‌های سه‌بعدی
+ * اضافه شد — با لمس، تراکنش‌های متفرقهٔ بانک در کارت جزئیات دیده می‌شود.
  */
 export default function AdminDashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -461,6 +483,26 @@ export default function AdminDashboardPage() {
         .slice(0, 6),
     [deposits],
   );
+
+  /** جلسه ۷۰ — ردیف‌های تراکنش متفرقهٔ بانک برای مربع «تراکنش متفرقه»ٔ خانهٔ
+   *  ادمین دسکتاپ (همهٔ اعضا + بدون عضو) — تازه‌ترین اول */
+  const miscTxRows = useMemo(
+    () =>
+      deposits
+        .filter((d) => ADMIN_MISC_TYPES.has(d.type))
+        .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")),
+    [deposits],
+  );
+  /** جلسه ۷۰ — جمع واریز/برداشت متفرقه برای زیرعنوان کارت جزئیات مربع */
+  const miscTxTotals = useMemo(() => {
+    let inSum = 0;
+    let outSum = 0;
+    miscTxRows.forEach((d) => {
+      if (isWithdrawType(d.type)) outSum += Number(d.amount) || 0;
+      else inSum += Number(d.amount) || 0;
+    });
+    return { inSum, outSum };
+  }, [miscTxRows]);
 
   /** جلسه ۶۲ — دادهٔ نمودار ماهانهٔ بانک: شش ماه شمسی آخر از امروز.
    *  «امروز» طبق الگوی پروژه (جلسه ۳۸: prerender به تاریخ نیفتد) در
@@ -656,6 +698,29 @@ export default function AdminDashboardPage() {
           suffix: "نفر",
           subtitle: "تعداد اعضای ثبت‌شده در بانک",
         };
+      // جلسه ۷۰ — مربع «تراکنش متفرقه»: تعداد + جمع واریز/برداشت متفرقه +
+      // ردیف‌های تازه‌ترین تراکنش‌های متفرقه (همان قالب کارت جزئیات بقیه مربع‌ها)
+      case "miscTx": {
+        const has = miscTxRows.length > 0;
+        return {
+          title: "تراکنش‌های متفرقه",
+          icon: "swap",
+          variant: "default",
+          value: loaded ? miscTxRows.length : null,
+          suffix: "مورد",
+          subtitle: has
+            ? `جمع واریز متفرقه ${faMoney(miscTxTotals.inSum)} تومان — جمع برداشت متفرقه ${faMoney(miscTxTotals.outSum)} تومان`
+            : "هنوز تراکنش متفرقه‌ای ثبت نشده است؛ از «ثبت تراکنش» در بانک شروع کنید.",
+          list: has
+            ? miscTxRows.slice(0, 8).map((d) => {
+                const out = isWithdrawType(d.type);
+                return `${DEPOSIT_LABELS[d.type] ?? "تراکنش"} — ${out ? "−" : "+"}${faMoney(d.amount)} تومان — ${d.memberName || "بدون عضو"} — ${faDate(d.createdAt)}`;
+              })
+            : undefined,
+          href: has ? "/bank/transactions" : undefined,
+          hrefLabel: "گردش کامل حساب",
+        };
+      }
     }
   })();
 
