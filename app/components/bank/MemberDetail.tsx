@@ -59,6 +59,14 @@ const LOAN_STATUS_LABELS: Record<BankLoan["status"], string> = {
   cancelled: "لغو‌شده",
 };
 
+const LOAN_STATUS_CLASS: Record<BankLoan["status"], string> = {
+  active:
+    "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300",
+  paid: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300",
+  cancelled:
+    "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
+};
+
 /** دستهٔ رکوردهای سوابق — سهام / وام / تسویه / سایر (جلسه ۷۹) */
 const HISTORY_CATEGORY_LABELS: Record<BankMemberHistoryEntry["category"], string> = {
   share: "سهام",
@@ -126,6 +134,66 @@ const EMPTY_HISTORY_FORM: HistoryFormState = {
   note: "",
 };
 
+/**
+ * جلسهٔ ۸۸ — پوستهٔ بخش تاشدنی پروندهٔ مالی: هر عنوان با لمس باز/بسته می‌شود و
+ * جدولش تا پیش از لمس پنهان است. open فقط با مقدار ثابت روی `<details>` می‌نشیند
+ * (بخش ۱ باز است) تا تغییر stateهای دیگر، بازوبستهٔ دستی کاربر را بازنویسی نکند.
+ */
+function FileSection({
+  n,
+  title,
+  subtitle,
+  count,
+  defaultOpen = false,
+  children,
+}: {
+  n: string;
+  title: string;
+  subtitle?: string;
+  count?: number;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details
+      {...(defaultOpen ? { open: true } : {})}
+      className="group overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+    >
+      <summary className="flex cursor-pointer select-none list-none flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-zinc-50/80 dark:hover:bg-zinc-900/40 [&::-webkit-details-marker]:hidden">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
+            {n}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold">{title}</h3>
+              {count !== undefined && (
+                <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                  {faNum(count)} ردیف
+                </span>
+              )}
+            </div>
+            {subtitle && (
+              <p className="mt-0.5 truncate text-[11px] leading-5 text-zinc-500">
+                {subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+        <span
+          aria-hidden
+          className="grid size-8 shrink-0 place-items-center rounded-full border border-zinc-200 text-[10px] text-zinc-400 transition-transform group-open:rotate-180 dark:border-zinc-800"
+        >
+          ▼
+        </span>
+      </summary>
+      <div className="border-t border-zinc-100 px-5 py-5 dark:border-zinc-900">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 export default function MemberDetail({
   member,
   deposits,
@@ -155,6 +223,7 @@ export default function MemberDetail({
   const [depositEdit, setDepositEdit] = useState<DepositEditState | null>(null);
   const [deletingDeposit, setDeletingDeposit] = useState<BankDeposit | null>(null);
   const [historyForm, setHistoryForm] = useState<HistoryFormState>(EMPTY_HISTORY_FORM);
+  const [historyFormOpen, setHistoryFormOpen] = useState(false);
   const [deletingHistory, setDeletingHistory] = useState<BankMemberHistoryEntry | null>(null);
   const [actionError, setActionError] = useState("");
   const [historyError, setHistoryError] = useState("");
@@ -207,7 +276,7 @@ export default function MemberDetail({
   }, [hydrated, member, deposits, loans, amountPerShare]);
 
   const inputClass =
-    "rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-800";
+    "rounded-xl border border-zinc-200 bg-transparent px-3 py-2.5 text-sm dark:border-zinc-800";
 
   /** باز کردن فرم تسویه — پیش‌فرض طلب/بدهی از محاسبات پرونده (یا اعداد ثبت‌شده) */
   function openSettle(editRecorded: boolean) {
@@ -413,6 +482,7 @@ export default function MemberDetail({
         return;
       }
       setHistoryForm(EMPTY_HISTORY_FORM);
+      setHistoryFormOpen(false);
       onRefresh();
     } catch {
       setHistoryError("ارتباط با سرور ناموفق بود.");
@@ -448,7 +518,7 @@ export default function MemberDetail({
   const liveNet = parseAmount(claim) - parseAmount(debt);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* جلسهٔ ۸۷ — کارت پروفایل مرتب عضو: آواتار + نام + وضعیت، مشخصات با
           عنوان واضح هر مورد، و نوار عملیات در پانویس کارت */}
       <section className="overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
@@ -571,20 +641,14 @@ export default function MemberDetail({
         <p className="text-sm text-zinc-500">در حال محاسبه…</p>
       ) : (
         <>
-          {/* ۱ — خلاصهٔ مالی و تسویه — جلسهٔ ۸۷: سلول‌های مرتب با عنوان واضح */}
-          <section className="rounded-3xl border border-primary-200 bg-primary-50/40 p-5 shadow-sm dark:border-primary-900 dark:bg-primary-950/30">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
-                ۱
-              </span>
-              <div>
-                <h3 className="text-sm font-bold">خلاصهٔ مالی عضو</h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  اعتبار، بدهی و مانده‌ها — مبنای محاسبه: واریزی‌های سهام و وام‌های ثبت‌شده
-                </p>
-              </div>
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+          {/* ۱ — خلاصهٔ مالی و تسویه — جلسهٔ ۸۸: تاشدنی؛ پیش‌فرض باز */}
+          <FileSection
+            n="۱"
+            title="خلاصهٔ مالی عضو"
+            subtitle="اعتبار، بدهی و مانده‌ها — مبنای محاسبه: واریزی‌های سهام و وام‌های ثبت‌شده"
+            defaultOpen
+          >
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
                 <dt className="text-[11px] leading-5 text-zinc-500">
                   اعتبار (جمع واریزی سهام)
@@ -693,7 +757,7 @@ export default function MemberDetail({
                       setUnsettleConfirm(true);
                       setSettleError("");
                     }}
-                    className="rounded-xl border border-red-200 px-4 py-2 text-sm text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                    className="rounded-xl border border-red-200 px-4 py-2.5 text-sm text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
                   >
                     لغو تسویه
                   </button>
@@ -702,7 +766,7 @@ export default function MemberDetail({
                 <button
                   type="button"
                   onClick={() => openSettle(false)}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm text-white"
+                  className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm text-white transition-colors hover:bg-emerald-500"
                 >
                   تسویه نهایی عضو
                 </button>
@@ -710,27 +774,27 @@ export default function MemberDetail({
             </div>
 
             {settleError && (
-              <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+              <p className="mt-3 text-sm text-red-600 dark:text-red-400">
                 {settleError}
               </p>
             )}
 
             {unsettleConfirm && (
-              <div className="mt-3 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
+              <div className="mt-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40">
                 <p>وضعیت تسویه این عضو لغو شود؟ اعداد تسویه پاک می‌شوند.</p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={confirmUnsettle}
                     disabled={busy}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-xl bg-red-600 px-5 py-2.5 text-sm text-white disabled:opacity-50"
                   >
                     بله، لغو تسویه
                   </button>
                   <button
                     type="button"
                     onClick={() => setUnsettleConfirm(false)}
-                    className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                   >
                     انصراف
                   </button>
@@ -741,30 +805,42 @@ export default function MemberDetail({
             {settleOpen && (
               <form
                 onSubmit={submitSettle}
-                className="mt-3 space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"
+                className="mt-4 space-y-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5 dark:border-emerald-900 dark:bg-emerald-950/30"
               >
-                <h4 className="text-xs font-medium">
-                  {member.settled ? "ویرایش تسویه" : "ثبت تسویه نهایی"}
-                  <span className="mr-2 font-normal text-zinc-500">
-                    پیش‌فرض‌ها از محاسبات پرونده‌اند و قابل ویرایش دستی‌اند.
-                  </span>
-                </h4>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="space-y-1 text-xs text-zinc-500">
-                    طلب عضو (تومان) — مبنای محاسبه: اعتبار (جمع واریزی سهام)
+                <div>
+                  <h4 className="text-sm font-bold">
+                    {member.settled ? "ویرایش تسویه" : "ثبت تسویه نهایی"}
+                  </h4>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    پیش‌فرض‌ها از محاسبات پرونده‌اند و می‌توانید هر دو عدد را دستی اصلاح کنید.
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      طلب عضو (تومان)
+                    </span>
                     <AmountInput
                       value={claim}
                       onChange={(next) => setClaim(next)}
                       inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                     />
+                    <span className="block text-[11px] text-zinc-500">
+                      مبنای محاسبه: اعتبار (جمع واریزی سهام)
+                    </span>
                   </label>
-                  <label className="space-y-1 text-xs text-zinc-500">
-                    بدهی عضو (تومان) — مبنای محاسبه: مانده وام‌ها + مانده تعهد
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      بدهی عضو (تومان)
+                    </span>
                     <AmountInput
                       value={debt}
                       onChange={(next) => setDebt(next)}
                       inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                     />
+                    <span className="block text-[11px] text-zinc-500">
+                      مبنای محاسبه: مانده وام‌ها + مانده تعهد
+                    </span>
                   </label>
                 </div>
                 <p className="text-sm">
@@ -784,201 +860,298 @@ export default function MemberDetail({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm text-white disabled:opacity-50"
                   >
                     {member.settled ? "به‌روزرسانی تسویه" : "ثبت تسویه"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setSettleOpen(false)}
-                    className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                   >
                     انصراف
                   </button>
                 </div>
               </form>
             )}
-          </section>
+          </FileSection>
 
-          {/* ۲ — وام‌های عضو با ویرایش/حذف (جلسه ۷۹) — جلسهٔ ۸۷: کارت مرتب + جمع مانده */}
-          <section className="space-y-3 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
-                ۲
-              </span>
-              <div>
-                <h3 className="text-sm font-bold">
-                  وام‌های عضو ({faNum(detail.memberLoans.length)})
-                </h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  مانده جمع وام‌ها: {toMoney(detail.loansRemaining)}
-                  {detail.memberLoans.length > 0 &&
-                    ` — پرداخت‌شده جمع: ${toMoney(
-                      detail.memberLoans.reduce((s, l) => s + loanPaid(l), 0),
-                    )}`}
-                </p>
-              </div>
-            </div>
+          {/* ۲ — وام‌های عضو — جلسهٔ ۸۸: جدول مشخص تاشدنی (پیش‌فرض پنهان) با جمع کل */}
+          <FileSection
+            n="۲"
+            title="وام‌های عضو"
+            count={detail.memberLoans.length}
+            subtitle={`مانده جمع: ${toMoney(detail.loansRemaining)}${
+              detail.memberLoans.length > 0
+                ? ` — پرداخت‌شده جمع: ${toMoney(
+                    detail.memberLoans.reduce((s, l) => s + loanPaid(l), 0),
+                  )}`
+                : ""
+            } — جدول پنهان است؛ برای دیدن لمس کنید`}
+          >
             {actionError && (
-              <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
+              <p className="mb-3 text-sm text-red-600 dark:text-red-400">{actionError}</p>
             )}
             {detail.memberLoans.length === 0 ? (
-              <p className="text-sm text-zinc-500">وامی برای این عضو ثبت نشده است.</p>
+              <p className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs leading-6 text-zinc-500 dark:bg-zinc-900/60">
+                وامی برای این عضو ثبت نشده است.
+              </p>
             ) : (
-              <ul className="space-y-2">
-                {detail.memberLoans.map((loan) => (
-                  <li
-                    key={loan.id}
-                    className="rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">
-                        وام {toMoney(loan.principal)}
-                        <span className="mr-2 rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] font-normal text-zinc-500 dark:border-zinc-800">
-                          {LOAN_STATUS_LABELS[loan.status]}
-                        </span>
-                        <span className="mr-2 text-[11px] font-normal text-zinc-500">
-                          {loan.interestMode === "beginning"
-                            ? `سود کسر از ابتدا: ${toMoney(loan.interestAmount)}`
-                            : `سود اضافه به انتها: ${toMoney(loan.interestAmount)}`}
-                        </span>
-                      </p>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setLoanEdit({
-                              id: loan.id,
-                              status: loan.status,
-                              note: loan.note,
-                            })
-                          }
-                          className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
-                        >
-                          ویرایش
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingLoan(loan)}
-                          className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                        >
-                          حذف وام
-                        </button>
-                      </div>
-                    </div>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      کل بدهی {toMoney(loan.totalAmount)} · پرداخت‌شده{" "}
-                      {toMoney(loanPaid(loan))} · مانده {toMoney(loanRemaining(loan))} ·{" "}
-                      {faNum(loan.installmentCount)} قسط ·{" "}
-                      {faDate(loan.createdAt)}
-                      {loan.note ? ` · ${loan.note}` : ""}
-                    </p>
-                    {loanEdit?.id === loan.id && (
-                      <form
-                        onSubmit={submitLoanEdit}
-                        className="mt-3 space-y-2 rounded-2xl border border-primary-200 bg-primary-50/50 p-3 dark:border-primary-900 dark:bg-primary-950/30"
-                      >
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <label className="space-y-1 text-xs text-zinc-500">
-                            وضعیت وام
-                            <select
-                              value={loanEdit.status}
-                              onChange={(e) =>
-                                setLoanEdit({
-                                  ...loanEdit,
-                                  status: e.target.value as BankLoan["status"],
-                                })
-                              }
-                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+              <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                <table className="w-full min-w-[760px] text-right text-sm">
+                  <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">وام</th>
+                      <th className="px-4 py-2.5 font-medium">کل بدهی</th>
+                      <th className="px-4 py-2.5 font-medium">پرداخت‌شده</th>
+                      <th className="px-4 py-2.5 font-medium">مانده</th>
+                      <th className="px-4 py-2.5 font-medium">اقساط</th>
+                      <th className="px-4 py-2.5 font-medium">وضعیت</th>
+                      <th className="px-4 py-2.5 font-medium">تاریخ ثبت</th>
+                      <th className="px-4 py-2.5 font-medium">عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.memberLoans.map((loan) => (
+                      <Fragment key={loan.id}>
+                        <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                          <td className="px-4 py-3">
+                            <p className="text-xs font-bold">
+                              {toMoney(loan.principal)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-zinc-500">
+                              {loan.interestMode === "beginning"
+                                ? `سود کسر از ابتدا: ${toMoney(loan.interestAmount)}`
+                                : `سود اضافه به انتها: ${toMoney(loan.interestAmount)}`}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-xs">{toMoney(loan.totalAmount)}</td>
+                          <td className="px-4 py-3 text-xs">
+                            {toMoney(loanPaid(loan))}
+                          </td>
+                          <td className="px-4 py-3 text-xs font-semibold">
+                            {toMoney(loanRemaining(loan))}
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            {faNum(loan.installmentCount)} قسط
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-medium ${LOAN_STATUS_CLASS[loan.status]}`}
                             >
-                              <option value="active">جاری</option>
-                              <option value="paid">تسویه‌شده</option>
-                              <option value="cancelled">لغو‌شده</option>
-                            </select>
-                          </label>
-                          <label className="space-y-1 text-xs text-zinc-500">
-                            یادداشت وام
-                            <input
-                              value={loanEdit.note}
-                              onChange={(e) =>
-                                setLoanEdit({ ...loanEdit, note: e.target.value })
-                              }
-                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                            />
-                          </label>
-                        </div>
-                        <p className="text-[11px] text-zinc-500">
-                          مبلغ‌ها و جدول اقساط از بخش «وام‌ها» ویرایش می‌شوند تا مانده و
-                          اقساط همیشه با هم سازگار بمانند.
-                        </p>
-                        <div className="flex gap-2">
-                          <button
-                            type="submit"
-                            disabled={busy}
-                            className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
-                          >
-                            ذخیره
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setLoanEdit(null)}
-                            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-                          >
-                            انصراف
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                              {LOAN_STATUS_LABELS[loan.status]}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-zinc-500">
+                            {faDate(loan.createdAt)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLoanEdit({
+                                    id: loan.id,
+                                    status: loan.status,
+                                    note: loan.note,
+                                  })
+                                }
+                                className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                              >
+                                ویرایش
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingLoan(loan)}
+                                className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                              >
+                                حذف
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {/* جلسهٔ ۸۸ — فرم ویرایش وام با فاصله و تایپوگرافی درست */}
+                        {loanEdit?.id === loan.id && (
+                          <tr className="border-t border-primary-100 dark:border-primary-900">
+                            <td
+                              colSpan={8}
+                              className="bg-primary-50/60 px-4 py-5 dark:bg-primary-950/30"
+                            >
+                              <form
+                                onSubmit={submitLoanEdit}
+                                className="space-y-5"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <h4 className="text-sm font-bold">
+                                    ویرایش وام — اصل {toMoney(loan.principal)}
+                                  </h4>
+                                  <button
+                                    type="button"
+                                    onClick={() => setLoanEdit(null)}
+                                    className="rounded-xl border border-zinc-300 px-4 py-2 text-xs dark:border-zinc-700"
+                                  >
+                                    بستن
+                                  </button>
+                                </div>
+                                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                  <div className="rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                                    <dt className="text-[11px] text-zinc-500">کل بدهی</dt>
+                                    <dd className="mt-1 text-sm font-bold">
+                                      {toMoney(loan.totalAmount)}
+                                    </dd>
+                                  </div>
+                                  <div className="rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                                    <dt className="text-[11px] text-zinc-500">پرداخت‌شده</dt>
+                                    <dd className="mt-1 text-sm font-bold">
+                                      {toMoney(loanPaid(loan))}
+                                    </dd>
+                                  </div>
+                                  <div className="rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                                    <dt className="text-[11px] text-zinc-500">مانده</dt>
+                                    <dd className="mt-1 text-sm font-bold">
+                                      {toMoney(loanRemaining(loan))}
+                                    </dd>
+                                  </div>
+                                  <div className="rounded-2xl border border-zinc-200/80 bg-white px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                                    <dt className="text-[11px] text-zinc-500">اقساط</dt>
+                                    <dd className="mt-1 text-sm font-bold">
+                                      {faNum(loan.installmentCount)} قسط
+                                    </dd>
+                                  </div>
+                                </dl>
+                                <div className="grid gap-5 sm:grid-cols-2">
+                                  <label className="block space-y-1.5">
+                                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                      وضعیت وام
+                                    </span>
+                                    <select
+                                      value={loanEdit.status}
+                                      onChange={(e) =>
+                                        setLoanEdit({
+                                          ...loanEdit,
+                                          status: e.target.value as BankLoan["status"],
+                                        })
+                                      }
+                                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                    >
+                                      <option value="active">جاری</option>
+                                      <option value="paid">تسویه‌شده</option>
+                                      <option value="cancelled">لغو‌شده</option>
+                                    </select>
+                                    <span className="block text-[11px] leading-5 text-zinc-500">
+                                      «تسویه‌شده» یعنی همهٔ اقساط پرداخت شده؛
+                                      «لغو‌شده» یعنی وام از جریان خارج شده است.
+                                    </span>
+                                  </label>
+                                  <label className="block space-y-1.5">
+                                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                      یادداشت وام
+                                    </span>
+                                    <input
+                                      value={loanEdit.note}
+                                      onChange={(e) =>
+                                        setLoanEdit({ ...loanEdit, note: e.target.value })
+                                      }
+                                      placeholder="مثلاً: قسط آخر نقدی پرداخت شد"
+                                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                    />
+                                    <span className="block text-[11px] leading-5 text-zinc-500">
+                                      در جدول وام‌ها و جزئیات وام دیده می‌شود.
+                                    </span>
+                                  </label>
+                                </div>
+                                <p className="rounded-2xl bg-white px-4 py-3 text-[11px] leading-6 text-zinc-500 dark:bg-zinc-950">
+                                  مبلغ اصل، سود و جدول اقساط از بخش «وام‌ها و اقساط» ویرایش
+                                  می‌شوند تا مانده، اقساط و پرداخت‌ها همیشه با هم سازگار بمانند.
+                                </p>
+                                <div className="flex gap-2">
+                                  <button
+                                    type="submit"
+                                    disabled={busy}
+                                    className="rounded-xl bg-primary-600 px-5 py-2.5 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                                  >
+                                    ذخیره تغییرات
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setLoanEdit(null)}
+                                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
+                                  >
+                                    انصراف
+                                  </button>
+                                </div>
+                              </form>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-zinc-300 bg-zinc-50 text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900">
+                      <td>جمع کل</td>
+                      <td>
+                        {toMoney(
+                          detail.memberLoans.reduce(
+                            (s, l) => s + Number(l.totalAmount || 0),
+                            0,
+                          ),
+                        )}
+                      </td>
+                      <td>
+                        {toMoney(
+                          detail.memberLoans.reduce((s, l) => s + loanPaid(l), 0),
+                        )}
+                      </td>
+                      <td>{toMoney(detail.loansRemaining)}</td>
+                      <td colSpan={4} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             )}
             {deletingLoan && (
-              <div className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
+              <div className="mt-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40">
                 <p>
                   وام {toMoney(deletingLoan.principal)} با تمام پرداخت‌هایش حذف شود؟
                 </p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={confirmDeleteLoan}
                     disabled={busy}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-xl bg-red-600 px-5 py-2.5 text-sm text-white disabled:opacity-50"
                   >
                     بله، حذف
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeletingLoan(null)}
-                    className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                   >
                     انصراف
                   </button>
                 </div>
               </div>
             )}
-          </section>
+          </FileSection>
 
-          {/* ۳ — واریزی‌ها و تراکنش‌های عضو — جلسهٔ ۸۷: جدول مرتب با جمع‌ها */}
-          <section className="space-y-4 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
-                ۳
-              </span>
-              <div>
-                <h3 className="text-sm font-bold">واریزی‌ها و تراکنش‌های عضو</h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  واریزی‌های سهام دوره‌به‌دوره با جمع کل؛ سایر تراکنش‌ها و برداشت‌ها در جدول دوم
-                </p>
-              </div>
-            </div>
+          {/* ۳ — واریزی‌ها و تراکنش‌های عضو — جلسهٔ ۸۸: تاشدنی (پیش‌فرض پنهان) */}
+          <FileSection
+            n="۳"
+            title="واریزی‌ها و تراکنش‌های عضو"
+            count={detail.memberDeposits.length}
+            subtitle={`جمع سهام: ${toMoney(detail.shareSum)} · سایر واریزی: ${toMoney(
+              detail.otherInSum,
+            )} · برداشت: ${toMoney(detail.otherOutSum)} — جدول‌ها پنهان‌اند؛ برای دیدن لمس کنید`}
+          >
             {actionError && (
-              <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
+              <p className="mb-3 text-sm text-red-600 dark:text-red-400">{actionError}</p>
             )}
 
             {/* جدول واریزی‌های سهام — هر ردیف یک دوره با مبلغ و تاریخ */}
             <div>
-              <h4 className="mb-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+              <h4 className="mb-2.5 text-xs font-bold text-zinc-600 dark:text-zinc-300">
                 واریزی‌های سهام ({faNum(detail.shareDeposits.length)} ردیف)
               </h4>
               {detail.shareDeposits.length === 0 ? (
@@ -1001,17 +1174,17 @@ export default function MemberDetail({
                       {detail.shareDeposits.map((d) => (
                         <Fragment key={d.id}>
                           <tr className="border-t border-zinc-200 dark:border-zinc-800">
-                            <td className="px-4 py-2.5 text-xs font-medium">
+                            <td className="px-4 py-3 text-xs font-medium">
                               {d.periodKey ? d.periodKey : "—"}
                             </td>
-                            <td className="px-4 py-2.5 text-xs">{d.title}</td>
-                            <td className="px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            <td className="px-4 py-3 text-xs">{d.title}</td>
+                            <td className="px-4 py-3 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                               {toMoney(Number(d.amount))}
                             </td>
-                            <td className="px-4 py-2.5 text-xs text-zinc-500">
+                            <td className="px-4 py-3 text-xs text-zinc-500">
                               {faDate(d.createdAt)}
                             </td>
-                            <td className="px-4 py-2.5">
+                            <td className="px-4 py-3">
                               <div className="flex gap-2">
                                 <button
                                   type="button"
@@ -1039,15 +1212,20 @@ export default function MemberDetail({
                             </td>
                           </tr>
                           {depositEdit?.id === d.id && (
-                            <tr className="border-t border-zinc-200 dark:border-zinc-800">
-                              <td colSpan={5} className="bg-primary-50/60 px-4 py-4 dark:bg-primary-950/30">
+                            <tr className="border-t border-primary-100 dark:border-primary-900">
+                              <td colSpan={5} className="bg-primary-50/60 px-4 py-5 dark:bg-primary-950/30">
                                 <form
                                   onSubmit={submitDepositEdit}
-                                  className="space-y-2"
+                                  className="space-y-5"
                                 >
-                                  <div className="grid gap-2 sm:grid-cols-2">
-                                    <label className="space-y-1 text-xs text-zinc-500">
-                                      عنوان
+                                  <h4 className="text-sm font-bold">
+                                    ویرایش واریزی — {d.title}
+                                  </h4>
+                                  <div className="grid gap-5 sm:grid-cols-2">
+                                    <label className="block space-y-1.5">
+                                      <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                        عنوان
+                                      </span>
                                       <input
                                         value={depositEdit.title}
                                         onChange={(e) =>
@@ -1056,8 +1234,10 @@ export default function MemberDetail({
                                         className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                       />
                                     </label>
-                                    <label className="space-y-1 text-xs text-zinc-500">
-                                      مبلغ (تومان)
+                                    <label className="block space-y-1.5">
+                                      <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                        مبلغ (تومان)
+                                      </span>
                                       <AmountInput
                                         value={depositEdit.amount}
                                         onChange={(next) =>
@@ -1066,8 +1246,10 @@ export default function MemberDetail({
                                         inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                       />
                                     </label>
-                                    <label className="space-y-1 text-xs text-zinc-500">
-                                      نوع تراکنش
+                                    <label className="block space-y-1.5">
+                                      <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                        نوع تراکنش
+                                      </span>
                                       <select
                                         value={depositEdit.type}
                                         onChange={(e) =>
@@ -1084,10 +1266,15 @@ export default function MemberDetail({
                                           </option>
                                         ))}
                                       </select>
+                                      <span className="block text-[11px] leading-5 text-zinc-500">
+                                        تغییر نوع، اثر تراکنش را در محاسبات عوض می‌کند.
+                                      </span>
                                     </label>
                                     {depositEdit.type === "share" && (
-                                      <label className="space-y-1 text-xs text-zinc-500">
-                                        دوره سهام (مثل ۱۴۰۵-۰۹)
+                                      <label className="block space-y-1.5">
+                                        <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                          دوره سهام
+                                        </span>
                                         <input
                                           value={depositEdit.periodKey}
                                           onChange={(e) =>
@@ -1096,8 +1283,12 @@ export default function MemberDetail({
                                               periodKey: e.target.value,
                                             })
                                           }
+                                          placeholder="مثل ۱۴۰۵-۰۹"
                                           className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                         />
+                                        <span className="block text-[11px] leading-5 text-zinc-500">
+                                          تعهد ماهانه بر اساس همین دوره محاسبه می‌شود.
+                                        </span>
                                       </label>
                                     )}
                                   </div>
@@ -1105,14 +1296,14 @@ export default function MemberDetail({
                                     <button
                                       type="submit"
                                       disabled={busy}
-                                      className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                                      className="rounded-xl bg-primary-600 px-5 py-2.5 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
                                     >
-                                      ذخیره
+                                      ذخیره تغییرات
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setDepositEdit(null)}
-                                      className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                                      className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                                     >
                                       انصراف
                                     </button>
@@ -1142,8 +1333,8 @@ export default function MemberDetail({
                 (d) => (d.type || "share") !== "share",
               );
               return (
-                <div>
-                  <h4 className="mb-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                <div className="mt-5">
+                  <h4 className="mb-2.5 text-xs font-bold text-zinc-600 dark:text-zinc-300">
                     سایر تراکنش‌ها ({faNum(otherRows.length)} ردیف)
                   </h4>
                   {otherRows.length === 0 ? (
@@ -1168,14 +1359,14 @@ export default function MemberDetail({
                             return (
                               <Fragment key={d.id}>
                                 <tr className="border-t border-zinc-200 dark:border-zinc-800">
-                                  <td className="px-4 py-2.5 text-xs">{d.title}</td>
-                                  <td className="px-4 py-2.5">
+                                  <td className="px-4 py-3 text-xs">{d.title}</td>
+                                  <td className="px-4 py-3">
                                     <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">
                                       {TYPE_LABELS[d.type || "share"]}
                                     </span>
                                   </td>
                                   <td
-                                    className={`px-4 py-2.5 text-xs font-semibold ${
+                                    className={`px-4 py-3 text-xs font-semibold ${
                                       out
                                         ? "text-red-600 dark:text-red-400"
                                         : "text-emerald-700 dark:text-emerald-400"
@@ -1184,10 +1375,10 @@ export default function MemberDetail({
                                     {out ? "−" : ""}
                                     {toMoney(Number(d.amount))}
                                   </td>
-                                  <td className="px-4 py-2.5 text-xs text-zinc-500">
+                                  <td className="px-4 py-3 text-xs text-zinc-500">
                                     {faDate(d.createdAt)}
                                   </td>
-                                  <td className="px-4 py-2.5">
+                                  <td className="px-4 py-3">
                                     <div className="flex gap-2">
                                       <button
                                         type="button"
@@ -1215,15 +1406,20 @@ export default function MemberDetail({
                                   </td>
                                 </tr>
                                 {depositEdit?.id === d.id && (
-                                  <tr className="border-t border-zinc-200 dark:border-zinc-800">
-                                    <td colSpan={5} className="bg-primary-50/60 px-4 py-4 dark:bg-primary-950/30">
+                                  <tr className="border-t border-primary-100 dark:border-primary-900">
+                                    <td colSpan={5} className="bg-primary-50/60 px-4 py-5 dark:bg-primary-950/30">
                                       <form
                                         onSubmit={submitDepositEdit}
-                                        className="space-y-2"
+                                        className="space-y-5"
                                       >
-                                        <div className="grid gap-2 sm:grid-cols-2">
-                                          <label className="space-y-1 text-xs text-zinc-500">
-                                            عنوان
+                                        <h4 className="text-sm font-bold">
+                                          ویرایش تراکنش — {d.title}
+                                        </h4>
+                                        <div className="grid gap-5 sm:grid-cols-2">
+                                          <label className="block space-y-1.5">
+                                            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                              عنوان
+                                            </span>
                                             <input
                                               value={depositEdit.title}
                                               onChange={(e) =>
@@ -1232,8 +1428,10 @@ export default function MemberDetail({
                                               className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                             />
                                           </label>
-                                          <label className="space-y-1 text-xs text-zinc-500">
-                                            مبلغ (تومان)
+                                          <label className="block space-y-1.5">
+                                            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                              مبلغ (تومان)
+                                            </span>
                                             <AmountInput
                                               value={depositEdit.amount}
                                               onChange={(next) =>
@@ -1242,8 +1440,10 @@ export default function MemberDetail({
                                               inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                             />
                                           </label>
-                                          <label className="space-y-1 text-xs text-zinc-500">
-                                            نوع تراکنش
+                                          <label className="block space-y-1.5">
+                                            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                              نوع تراکنش
+                                            </span>
                                             <select
                                               value={depositEdit.type}
                                               onChange={(e) =>
@@ -1260,10 +1460,15 @@ export default function MemberDetail({
                                                 </option>
                                               ))}
                                             </select>
+                                            <span className="block text-[11px] leading-5 text-zinc-500">
+                                              انواع «برداشت …» از موجودی عضو کم می‌شوند.
+                                            </span>
                                           </label>
                                           {depositEdit.type === "share" && (
-                                            <label className="space-y-1 text-xs text-zinc-500">
-                                              دوره سهام (مثل ۱۴۰۵-۰۹)
+                                            <label className="block space-y-1.5">
+                                              <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                                                دوره سهام
+                                              </span>
                                               <input
                                                 value={depositEdit.periodKey}
                                                 onChange={(e) =>
@@ -1272,6 +1477,7 @@ export default function MemberDetail({
                                                     periodKey: e.target.value,
                                                   })
                                                 }
+                                                placeholder="مثل ۱۴۰۵-۰۹"
                                                 className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                                               />
                                             </label>
@@ -1281,14 +1487,14 @@ export default function MemberDetail({
                                           <button
                                             type="submit"
                                             disabled={busy}
-                                            className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                                            className="rounded-xl bg-primary-600 px-5 py-2.5 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
                                           >
-                                            ذخیره
+                                            ذخیره تغییرات
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => setDepositEdit(null)}
-                                            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                                            className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                                           >
                                             انصراف
                                           </button>
@@ -1325,152 +1531,181 @@ export default function MemberDetail({
             })()}
 
             {deletingDeposit && (
-              <div className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
+              <div className="mt-5 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40">
                 <p>
                   تراکنش «{deletingDeposit.title}» به مبلغ{" "}
                   {toMoney(Number(deletingDeposit.amount))} حذف شود؟
                 </p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={confirmDeleteDeposit}
                     disabled={busy}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-xl bg-red-600 px-5 py-2.5 text-sm text-white disabled:opacity-50"
                   >
                     بله، حذف
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeletingDeposit(null)}
-                    className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                   >
                     انصراف
                   </button>
                 </div>
               </div>
             )}
-          </section>
+          </FileSection>
 
-          {/* ۴ — سوابق ثبت‌شدهٔ عضو (جلسه ۷۹) — جلسهٔ ۸۷: کارت مرتب با عنوان واضح */}
-          <section className="space-y-3 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
-                ۴
-              </span>
-              <div>
-                <h3 className="text-sm font-bold">
-                  سوابق ثبت‌شده ({faNum(history.length)})
-                </h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  رکوردهای دستی مدیر — رویدادهای سهام، وام، تسویه و سایر؛
-                  تراکنش‌های سیستمی در بخش‌های بالا دیده می‌شوند
-                </p>
-              </div>
-            </div>
+          {/* ۴ — سوابق ثبت‌شدهٔ عضو — جلسهٔ ۸۸: جدول تاشدنی + فرم ثبت با دکمه */}
+          <FileSection
+            n="۴"
+            title="سوابق ثبت‌شده"
+            count={history.length}
+            subtitle="رکوردهای دستی مدیر (سهام، وام، تسویه و سایر) — جدول پنهان است؛ برای دیدن لمس کنید"
+          >
             {historyError && (
-              <p className="text-sm text-red-600 dark:text-red-400">{historyError}</p>
+              <p className="mb-3 text-sm text-red-600 dark:text-red-400">{historyError}</p>
             )}
-            <form
-              onSubmit={submitHistory}
-              className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
+            <button
+              type="button"
+              onClick={() => setHistoryFormOpen((prev) => !prev)}
+              className="mb-4 rounded-xl bg-primary-600 px-4 py-2.5 text-sm text-white transition-colors hover:bg-primary-500 dark:bg-primary-500"
             >
-              <h4 className="text-xs font-medium">ثبت رکورد جدید</h4>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="space-y-1 text-xs text-zinc-500">
-                  تاریخ رخداد شمسی *
-                  <input
-                    value={historyForm.at}
-                    onChange={(e) =>
-                      setHistoryForm({ ...historyForm, at: e.target.value })
-                    }
-                    placeholder="۱۴۰۵/۰۹/۰۵ (خالی = امروز)"
-                    dir="ltr"
-                    className={`${inputClass} w-full text-left`}
-                  />
-                </label>
-                <label className="space-y-1 text-xs text-zinc-500">
-                  زمینه *
-                  <select
-                    value={historyForm.category}
-                    onChange={(e) =>
-                      setHistoryForm({
-                        ...historyForm,
-                        category: e.target.value as BankMemberHistoryEntry["category"],
-                      })
-                    }
-                    className={`${inputClass} w-full`}
-                  >
-                    <option value="share">سهام</option>
-                    <option value="loan">وام</option>
-                    <option value="settlement">تسویه</option>
-                    <option value="other">سایر</option>
-                  </select>
-                </label>
-                <label className="space-y-1 text-xs text-zinc-500">
-                  عنوان رکورد *
-                  <input
-                    value={historyForm.title}
-                    onChange={(e) =>
-                      setHistoryForm({ ...historyForm, title: e.target.value })
-                    }
-                    placeholder="مثلاً: توافق پرداخت قسط نقدی"
-                    className={`${inputClass} w-full`}
-                  />
-                </label>
-                <label className="space-y-1 text-xs text-zinc-500">
-                  مبلغ (تومان) — اختیاری
-                  <AmountInput
-                    value={historyForm.amount}
-                    onChange={(next) => setHistoryForm({ ...historyForm, amount: next })}
-                    inputClass={`${inputClass} w-full`}
-                    placeholder="خالی = بدون مبلغ"
-                  />
-                </label>
-              </div>
-              <label className="block space-y-1 text-xs text-zinc-500">
-                توضیح
-                <textarea
-                  rows={2}
-                  value={historyForm.note}
-                  onChange={(e) =>
-                    setHistoryForm({ ...historyForm, note: e.target.value })
-                  }
-                  className={`${inputClass} w-full`}
-                />
-              </label>
-              <div className="space-y-1 text-xs text-zinc-500">
-                تقویم شمسی — انتخاب تاریخ رخداد
-                <JalaliCalendar
-                  value={historyForm.at ? String(historyForm.at) : ""}
-                  onChange={(iso) =>
-                    setHistoryForm((prev) => ({ ...prev, at: isoToJalaliText(iso) }))
-                  }
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+              {historyFormOpen ? "بستن فرم ثبت" : "+ ثبت رکورد جدید"}
+            </button>
+            {historyFormOpen && (
+              <form
+                onSubmit={submitHistory}
+                className="mb-5 space-y-5 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900/40"
               >
-                ثبت رکورد سوابق
-              </button>
-            </form>
+                <div>
+                  <h4 className="text-sm font-bold">ثبت رکورد جدید</h4>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    تاریخ خالی یعنی امروز؛ ثبت در فهرست سوابق همین عضو انجام می‌شود.
+                  </p>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      تاریخ رخداد شمسی *
+                    </span>
+                    <input
+                      value={historyForm.at}
+                      onChange={(e) =>
+                        setHistoryForm({ ...historyForm, at: e.target.value })
+                      }
+                      placeholder="۱۴۰۵/۰۹/۰۵ (خالی = امروز)"
+                      dir="ltr"
+                      className={`${inputClass} w-full bg-white text-left dark:bg-zinc-950`}
+                    />
+                    <span className="block text-[11px] text-zinc-500">
+                      با تقویم پایین هم می‌توانید انتخاب کنید.
+                    </span>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      زمینه *
+                    </span>
+                    <select
+                      value={historyForm.category}
+                      onChange={(e) =>
+                        setHistoryForm({
+                          ...historyForm,
+                          category: e.target.value as BankMemberHistoryEntry["category"],
+                        })
+                      }
+                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                    >
+                      <option value="share">سهام</option>
+                      <option value="loan">وام</option>
+                      <option value="settlement">تسویه</option>
+                      <option value="other">سایر</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      عنوان رکورد *
+                    </span>
+                    <input
+                      value={historyForm.title}
+                      onChange={(e) =>
+                        setHistoryForm({ ...historyForm, title: e.target.value })
+                      }
+                      placeholder="مثلاً: توافق پرداخت قسط نقدی"
+                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                      مبلغ (تومان) — اختیاری
+                    </span>
+                    <AmountInput
+                      value={historyForm.amount}
+                      onChange={(next) => setHistoryForm({ ...historyForm, amount: next })}
+                      inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                      placeholder="خالی = بدون مبلغ"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    توضیح
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={historyForm.note}
+                    onChange={(e) =>
+                      setHistoryForm({ ...historyForm, note: e.target.value })
+                    }
+                    className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                  />
+                </label>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    تقویم شمسی — انتخاب تاریخ رخداد
+                  </span>
+                  <JalaliCalendar
+                    value={historyForm.at ? String(historyForm.at) : ""}
+                    onChange={(iso) =>
+                      setHistoryForm((prev) => ({ ...prev, at: isoToJalaliText(iso) }))
+                    }
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-xl bg-primary-600 px-5 py-2.5 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                  >
+                    ثبت رکورد سوابق
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryFormOpen(false)}
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
+                  >
+                    انصراف
+                  </button>
+                </div>
+              </form>
+            )}
             {deletingHistory && (
-              <div className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
+              <div className="mb-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40">
                 <p>رکورد سوابق «{deletingHistory.title}» حذف شود؟</p>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     onClick={confirmDeleteHistory}
                     disabled={busy}
-                    className="rounded-xl bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-xl bg-red-600 px-5 py-2.5 text-sm text-white disabled:opacity-50"
                   >
                     بله، حذف
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeletingHistory(null)}
-                    className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                    className="rounded-xl border border-zinc-300 px-5 py-2.5 text-sm dark:border-zinc-700"
                   >
                     انصراف
                   </button>
@@ -1478,45 +1713,62 @@ export default function MemberDetail({
               </div>
             )}
             {history.length === 0 ? (
-              <p className="text-sm text-zinc-500">
+              <p className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs leading-6 text-zinc-500 dark:bg-zinc-900/60">
                 هنوز رکورد سوابق دستی برای این عضو ثبت نشده است.
               </p>
             ) : (
-              <ul className="space-y-2">
-                {history.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
-                  >
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">
-                        {entry.title}
-                        <span className="mr-2 rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] font-normal text-zinc-500 dark:border-zinc-800">
-                          {HISTORY_CATEGORY_LABELS[entry.category]}
-                        </span>
-                      </p>
-                      <p className="text-xs text-zinc-500">
-                        {faDate(entry.at)}
-                        {entry.amount != null
-                          ? ` · ${toMoney(entry.amount)}`
-                          : ""}
-                      </p>
-                      {entry.note && (
-                        <p className="text-xs text-zinc-500">{entry.note}</p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingHistory(entry)}
-                      className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                    >
-                      حذف
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                <table className="w-full min-w-[640px] text-right text-sm">
+                  <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">تاریخ</th>
+                      <th className="px-4 py-2.5 font-medium">زمینه</th>
+                      <th className="px-4 py-2.5 font-medium">عنوان</th>
+                      <th className="px-4 py-2.5 font-medium">مبلغ (تومان)</th>
+                      <th className="px-4 py-2.5 font-medium">عملیات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((entry) => (
+                      <tr
+                        key={entry.id}
+                        className="border-t border-zinc-200 dark:border-zinc-800"
+                      >
+                        <td className="px-4 py-3 text-xs text-zinc-500">
+                          {faDate(entry.at)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">
+                            {HISTORY_CATEGORY_LABELS[entry.category]}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-xs font-bold">{entry.title}</p>
+                          {entry.note && (
+                            <p className="mt-0.5 text-[11px] leading-5 text-zinc-500">
+                              {entry.note}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold">
+                          {entry.amount != null ? toMoney(entry.amount) : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => setDeletingHistory(entry)}
+                            className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                          >
+                            حذف
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </section>
+          </FileSection>
         </>
       )}
     </div>
