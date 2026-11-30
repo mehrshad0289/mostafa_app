@@ -54,7 +54,6 @@ type DashboardData = {
     details: { loanId: string; memberName: string; principal: number; number: number; amount: number; dueAt: string }[];
   };
   loanRemaining: { amount: number; loans: number };
-  loanInterest: { total: number; active: number; settled: number };
   unread: {
     count: number;
     paymentCount: number;
@@ -96,7 +95,6 @@ type TileKey =
   | "loanMonthlyDue"
   | "loanOverdue"
   | "loanRemaining"
-  | "loanInterest"
   | "totalShares"
   | "totalInterest"
   | "members"
@@ -134,7 +132,6 @@ const TILES: { key: TileKey; label: string; icon: ClayIconName; variant?: TileVa
   { key: "loanMonthlyDue", label: "تعهدات ماهانه وام", icon: "calendar" },
   { key: "loanOverdue", label: "تعهدات باقی‌مانده وام", icon: "history", variant: "danger" },
   { key: "loanRemaining", label: "مانده اقساط وام‌ها", icon: "wallet" },
-  { key: "loanInterest", label: "سود وام", icon: "banknote" },
   { key: "totalShares", label: "جمع سهم اعضا", icon: "deposit" },
   { key: "totalInterest", label: "سود ثبت‌شده", icon: "chart" },
   { key: "members", label: "اعضا", icon: "users" },
@@ -762,17 +759,6 @@ export default function AdminDashboardPage() {
           suffix: "تومان",
           subtitle: data
             ? `جمع اقساط پرداخت‌نشده همه وام‌ها — وام در جریان: ${faMoney(data.loanRemaining.loans)}`
-            : undefined,
-        };
-      case "loanInterest":
-        return {
-          title: "سود وام",
-          icon: "banknote",
-          variant: "default",
-          value: loaded && data ? data.loanInterest.total : null,
-          suffix: "تومان",
-          subtitle: data
-            ? `در جریان: ${faMoney(data.loanInterest.active)} تومان — تسویه‌شده: ${faMoney(data.loanInterest.settled)} تومان`
             : undefined,
         };
       case "totalShares":

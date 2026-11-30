@@ -34,10 +34,12 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const user = await reviewRegistration(body.userId, body.action);
+    const { user, createdMember } = await reviewRegistration(body.userId, body.action);
     const message =
       body.action === "approve"
-        ? `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود.`
+        ? createdMember
+          ? `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود؛ رکورد عضو «${createdMember.name}» به فهرست اعضا اضافه شد.`
+          : `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود.`
         : `درخواست ثبت‌نام «${user.fullName || user.username}» رد شد.`;
     const { pending, reviewed } = await listRegistrations();
     return NextResponse.json({ ok: true, message, pending, reviewed });

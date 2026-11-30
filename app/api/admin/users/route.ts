@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import { createUser, listUsers, sanitizeUser } from "@/lib/db";
+import { createUser, ensureBankMemberRecords, listUsers, sanitizeUser } from "@/lib/db";
 
 /** لیست همه کاربران — بدون hash و salt (فقط ادمین) */
 export async function GET() {
   const guard = await requireAdmin();
   if ("error" in guard) return guard.error;
+  // جلسهٔ ۹۲ — ترمیم خودکار رکورد اعضا برای کاربرانِ عضوِ قدیمیِ بدون رکورد، تا
+  // شمارش «اعضا» با کاربرانِ عضو یکی باشد (idempotent)
+  await ensureBankMemberRecords();
   const users = await listUsers();
   return NextResponse.json({ users: users.map(sanitizeUser) });
 }

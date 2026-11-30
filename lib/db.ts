@@ -2483,6 +2483,51 @@ function assertNewPassword(password: string): string {
   return password;
 }
 
+/**
+ * جلسهٔ ۹۲ (درخواست کاربر — «اگر کاربری درخواست ثبت‌نام داد و پذیرفته شد دیگر جز
+ * اعضا می‌شود») — ساخت خودکار رکورد عضو بانک برای کاربرِ عضوِ فعالِ بدون رکورد معتبر
+ * و وصل کردن آن با memberId. نام از fullName (یا username)، تلفن از پروفایل کاربر و
+ * سهم اولیه ۱ است؛ جنسیت پیش‌فرض «مرد» است چون فرم ثبت‌نام عمومی جنسیت نمی‌گیرد و
+ * ادمین می‌تواند بعداً آن را در بخش اعضا ویرایش کند. اگر کاربر قبلاً به عضوی معتبر
+ * وصل باشد، کاری نمی‌کند (null برمی‌گرداند).
+ */
+function ensureMemberRecordForUser(
+  db: Database,
+  user: User,
+  source: string,
+): BankMember | null {
+  if (user.role !== "member" || !user.active) return null;
+  const linked = user.memberId
+    ? db.bank.members.find((m) => m.id === user.memberId)
+    : undefined;
+  if (linked) return null;
+  const member: BankMember = {
+    id: bankUid(),
+    name: user.fullName.trim() || user.username,
+    shares: 1,
+    phone: user.phone.trim(),
+    gender: "male",
+    note: `${source} (${user.username})`,
+    totalDeposited: 0,
+    settled: false,
+    settledAt: null,
+    settlementClaim: null,
+    settlementDebt: null,
+    settlementNet: null,
+    createdAt: new Date().toISOString(),
+  };
+  db.bank.members.unshift(member);
+  addAudit(
+    db.bank,
+    "ثبت",
+    "عضو",
+    member.id,
+    `عضو «${member.name}» از ${source} ساخته و به کاربر «${user.username}» وصل شد.`,
+  );
+  user.memberId = member.id;
+  return member;
+}
+
 export async function listUsers(): Promise<User[]> {
   const db = await readDb();
   return db.users;
@@ -2503,7 +2548,7 @@ export async function createUser(input: {
   if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
     throw new Error("این نام کاربری قبلاً ثبت شده است.");
   }
-  const memberId = assertMemberExists(db.bank, input.memberId);
+  const explicitMemberId = assertMemberExists(db.bank, input.memberId);
   const { hash, salt } = hashPassword(input.password);
   const now = new Date().toISOString();
   const user: User = {
@@ -2514,12 +2559,21 @@ export async function createUser(input: {
     role,
     fullName: input.fullName?.trim() ?? "",
     phone: input.phone?.trim() ?? "",
-    memberId: role === "member" ? memberId : null,
+    memberId: null,
     active: true,
     passwordLoginEnabled: true,
     createdAt: now,
     updatedAt: now,
   };
+  // جلسهٔ ۹۲ (درخواست کاربر) — کاربرِ عضوِ فعالِ بدون عضوِ انتخابی، خودکار رکورد عضو
+  // می‌گیرد تا در بخش «اعضا» دیده شود و شمارش اعضا با کاربرانِ عضو یکی بماند.
+  if (role === "member") {
+    if (explicitMemberId) {
+      user.memberId = explicitMemberId;
+    } else {
+      ensureMemberRecordForUser(db, user, "ساخت کاربر توسط ادمین");
+    }
+  }
   db.users.push(user);
   await writeDb(db);
   return user;
@@ -2662,7 +2716,7 @@ export async function listRegistrations(): Promise<{
 export async function reviewRegistration(
   userId: string,
   action: "approve" | "reject",
-): Promise<User> {
+): Promise<{ user: User; createdMember: BankMember | null }> {
   const db = await readDb();
   const user = db.users.find((u) => u.id === userId);
   if (!user) throw new Error("کاربر پیدا نشد.");
@@ -2679,9 +2733,32 @@ export async function reviewRegistration(
     reviewedAt: now,
   };
   user.active = action === "approve";
+  // جلسهٔ ۹۲ (درخواست کاربر) — تایید ثبت‌نام یعنی عضو شدن: رکورد عضو بانک برای
+  // کاربر تأییدشده خودکار ساخته و با memberId وصل می‌شود تا هم در بخش «اعضا» دیده
+  // شود هم پنل خودِ عضو (که رکوردش را با memberId می‌بیند) خالی نماند.
+  const createdMember =
+    action === "approve" ? ensureMemberRecordForUser(db, user, "تایید ثبت‌نام عمومی") : null;
   user.updatedAt = now;
   await writeDb(db);
-  return user;
+  return { user, createdMember };
+}
+
+/**
+ * جلسهٔ ۹۲ — ترمیم ساختاری داده‌های قدیمی: برای همهٔ کاربرانِ عضوِ فعالِ بدون رکورد
+ * عضو معتبر، رکورد عضو بانک ساخته و وصل می‌شود تا شمارش «اعضا» با کاربرانِ عضو یکی
+ * شود و پنل عضو هم رکورد خودش را ببیند. Idempotent است و فقط وقتی چیزی ساخته شود
+ * می‌نویسد؛ توسط GETهای ادمین (مدیریت کاربران و خانه) صدا زده می‌شود.
+ */
+export async function ensureBankMemberRecords(): Promise<number> {
+  const db = await readDb();
+  let created = 0;
+  for (const user of db.users) {
+    if (ensureMemberRecordForUser(db, user, "ترمیم خودکار اعضا")) created += 1;
+  }
+  if (created > 0) {
+    await writeDb(db);
+  }
+  return created;
 }
 
 /**

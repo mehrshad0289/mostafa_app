@@ -10,7 +10,7 @@ import {
   recalcFund,
   shareDeadlineState,
 } from "@/lib/bank";
-import { getBank, getUnreadRequests } from "@/lib/db";
+import { ensureBankMemberRecords, getBank, getUnreadRequests } from "@/lib/db";
 
 /**
  * آمار داشبورد ادمین:
@@ -30,6 +30,9 @@ export async function GET() {
   const guard = await requireAdmin();
   if ("error" in guard) return guard.error;
 
+  // جلسهٔ ۹۲ — ترمیم خودکار رکورد اعضای بدون رکورد پیش از محاسبهٔ آمار؛ «تعداد اعضا»
+  // با کاربرانِ عضو فعال یکی می‌شود (idempotent)
+  await ensureBankMemberRecords();
   const [bank, unread] = await Promise.all([getBank(), getUnreadRequests()]);
   const now = new Date();
   const amountPerShare = Math.max(0, Number(bank.settings.amountPerShare || 0));
