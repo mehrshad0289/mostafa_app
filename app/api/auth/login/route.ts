@@ -4,6 +4,7 @@ import {
   SESSION_TTL_DAYS,
   createSessionToken,
   findUserByUsername,
+  getRegistrationState,
   sanitizeUser,
   verifyPassword,
 } from "@/lib/db";
@@ -46,8 +47,19 @@ export async function POST(request: Request) {
     );
   }
   if (!user.active) {
+    // جلسهٔ ۸۴ — اگر درخواست ثبت‌نام این کاربر رد شده، پیام واضح بده
+    const regState = await getRegistrationState(user.id);
+    if (regState?.status === "rejected") {
+      return NextResponse.json(
+        { error: "درخواست ثبت‌نام شما توسط مدیر رد شده است. با مدیر تماس بگیرید." },
+        { status: 403 },
+      );
+    }
     return NextResponse.json(
-      { error: "حساب شما غیرفعال است. با مدیر تماس بگیرید." },
+      {
+        error:
+          "حساب شما هنوز توسط مدیر تأیید نشده است. پس از تأیید ثبت‌نام می‌توانید وارد شوید.",
+      },
       { status: 403 },
     );
   }

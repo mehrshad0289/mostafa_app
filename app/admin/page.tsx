@@ -10,7 +10,8 @@ import ClayIcon, { toneForIcon, type ClayIconName, type ClayTone } from "@/app/c
 import { useAlertDismissed, useAlertSetVisible } from "@/app/components/useAlertDismiss";
 import { jalaliParts } from "@/lib/bank";
 import { isWithdrawType } from "@/lib/deposit-types";
-import type { BankDeposit } from "@/lib/db";
+import type { BankDeposit, RegistrationEntry } from "@/lib/db";
+import RegistrationsPanel from "@/app/components/admin/RegistrationsPanel";
 
 /** نمایش اعداد به فارسی با جداکننده هزارگان */
 function faMoney(value: number): string {
@@ -89,6 +90,7 @@ const TILE_ICON_TONE: Record<TileVariant, ClayTone | undefined> = {
 
 type TileKey =
   | "unread"
+  | "registrations"
   | "shareMonthlyDue"
   | "shareUnpaid"
   | "loanMonthlyDue"
@@ -125,6 +127,8 @@ const ADMIN_MISC_TYPES = new Set([
  */
 const TILES: { key: TileKey; label: string; icon: ClayIconName; variant?: TileVariant }[] = [
   { key: "unread", label: "درخواست‌های خوانده‌نشده", icon: "bell" },
+  // جلسهٔ ۸۴ — درخواست‌های ثبت‌نام عمومی؛ با پالس و عدد، ادمین را خبر می‌کند
+  { key: "registrations", label: "ثبت‌نام‌ها", icon: "user", variant: "warning" },
   { key: "shareMonthlyDue", label: "تعهد ماهانه سهام", icon: "coins" },
   { key: "shareUnpaid", label: "تعهدات پرداخت‌نشده سهام", icon: "clock", variant: "danger" },
   { key: "loanMonthlyDue", label: "تعهدات ماهانه وام", icon: "calendar" },
@@ -146,6 +150,7 @@ function StatTile({
   variant = "default",
   active,
   pulse,
+  badge,
   onClick,
 }: {
   label: string;
@@ -153,6 +158,8 @@ function StatTile({
   variant?: TileVariant;
   active: boolean;
   pulse?: boolean;
+  /** عدد اعلان روی مربع (جلسهٔ ۸۴ — تعداد درخواست‌های ثبت‌نام در انتظار) */
+  badge?: number;
   onClick: () => void;
 }) {
   const tone =
@@ -178,6 +185,12 @@ function StatTile({
       </span>
       {pulse && (
         <span className="absolute left-2.5 top-2.5 size-2.5 animate-pulse rounded-full bg-red-500" />
+      )}
+      {/* جلسهٔ ۸۴ — عدد اعلان روی مربع (تعداد درخواست‌های ثبت‌نام در انتظار) */}
+      {badge != null && badge > 0 && (
+        <span className="absolute right-2.5 top-2.5 grid min-w-6 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+          {badge.toLocaleString("fa-IR")}
+        </span>
       )}
     </button>
   );
@@ -418,6 +431,11 @@ export default function AdminDashboardPage() {
   const [money, setMoney] = useState<{ deposits: number; loans: number } | null>(null);
   /** مربع لمس‌شده — جزئیاتش در کارت زیر شبکه مربع‌ها دیده می‌شود */
   const [openTile, setOpenTile] = useState<TileKey | null>(null);
+  /** جلسهٔ ۸۴ — درخواست‌های ثبت‌نام عمومی برای مربع «ثبت‌نام‌ها» */
+  const [regs, setRegs] = useState<{
+    pending: RegistrationEntry[];
+    reviewed: RegistrationEntry[];
+  } | null>(null);
   /** جلسه ۶۲ — رکوردهای تراکنش برای پنل‌های جدید داشبورد دسکتاپ */
   const [deposits, setDeposits] = useState<BankDeposit[]>([]);
 
@@ -465,10 +483,33 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
+  /** جلسهٔ ۸۴ — بارگیری درخواست‌های ثبت‌نام؛ جدا از load تا پس از تایید/رد سبک refresh شود */
+  const loadRegs = useCallback(async () => {
+    try {
+      const r = await fetch("/api/admin/registrations");
+      if (r.ok) {
+        const d = (await r.json()) as {
+          pending: RegistrationEntry[];
+          reviewed: RegistrationEntry[];
+        };
+        setRegs({
+          pending: Array.isArray(d.pending) ? d.pending : [],
+          reviewed: Array.isArray(d.reviewed) ? d.reviewed : [],
+        });
+      }
+    } catch {
+      // بی‌صدا — مربع بدون عدد بالا می‌آید
+    }
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
-    return () => clearTimeout(timer);
-  }, [load]);
+    const regsTimer = setTimeout(() => void loadRegs(), 0);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(regsTimer);
+    };
+  }, [load, loadRegs]);
 
   const fund = data?.fund;
   const unread = data?.unread;
@@ -558,6 +599,10 @@ export default function AdminDashboardPage() {
   const detail: DetailSpec | null = (() => {
     if (!openTile) return null;
     switch (openTile) {
+      case "registrations":
+        // جلسهٔ ۸۴ — ثبت‌نام‌ها کارت تعاملی خودش را دارد (تایید/رد)؛ از کارت
+        // متنی DetailSpec استفاده نمی‌کند و پایین‌تر جدا رندر می‌شود
+        return null;
       case "unread": {
         const has = !!unread && unread.count > 0;
         return {
@@ -939,10 +984,13 @@ export default function AdminDashboardPage() {
                 active={openTile === t.key}
                 pulse={
                   (t.key === "unread" && !!unread && unread.count > 0) ||
+                  // جلسهٔ ۸۴ — اعلان ثبت‌نام جدید برای ادمین
+                  (t.key === "registrations" && !!regs && regs.pending.length > 0) ||
                   // جلسه ۳۸: اعلان پالس روی مربع معوق‌ها — سهام تا روز ۵ / اقساط سررسیدشده
                   (t.key === "shareUnpaid" && !!data && data.shareUnpaid.members > 0) ||
                   (t.key === "loanOverdue" && !!data && data.loanOverdue.count > 0)
                 }
+                badge={t.key === "registrations" ? regs?.pending.length : undefined}
                 onClick={() => toggleTile(t.key)}
               />
             ))}
@@ -1000,6 +1048,17 @@ export default function AdminDashboardPage() {
               </Link>
             )}
           </div>
+        )}
+
+        {/* جلسهٔ ۸۴ — کارت تعاملی «ثبت‌نام‌ها»: فهرست درخواست‌های ثبت‌نام با تایید/رد */}
+        {openTile === "registrations" && (
+          <RegistrationsPanel
+            pending={regs?.pending ?? []}
+            reviewed={regs?.reviewed ?? []}
+            loaded={regs !== null}
+            onRefresh={() => void loadRegs()}
+            onClose={() => setOpenTile(null)}
+          />
         )}
 
         {/* جلسه ۴۸: جعبه توضیح «برای اینکه عضو بتواند وارد شود» حذف شد — توضیح

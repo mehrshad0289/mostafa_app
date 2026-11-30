@@ -95,6 +95,12 @@ export type BankSettings = {
   memberHistory: Record<string, BankMemberHistoryEntry[]>;
   /** رکورد واریز هر وام — کلید = شناسه وام؛ در jsonb تنظیمات بدون مایگریشن (جلسه ۸۲) */
   loanDeposits: Record<string, BankLoanDeposit>;
+  /**
+   * جلسهٔ ۸۴ — وضعیت درخواست ثبت‌نام هر کاربر صفحهٔ عمومی؛ کلید = شناسه کاربر.
+   * در همان jsonb تنظیمات پک می‌شود (REGISTRATIONS_MARKER) چون ستون‌های جدول
+   * users در Supabase ثابت‌اند و مایگریشن با کلاینت anon-key ممکن نیست.
+   */
+  registrationRequests: Record<string, RegistrationRequestState>;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -234,6 +240,7 @@ export const DEFAULT_BANK: BankDatabase = {
     messages: { fromAdmin: [], fromMembers: [] },
     memberHistory: {},
     loanDeposits: {},
+    registrationRequests: {},
   },
   members: [],
   deposits: [],
@@ -464,6 +471,8 @@ const MEMBER_HISTORY_MARKER = "__member_history_v1";
 
 /** رکوردهای واریز وام‌ها — همان الگوی jsonb تنظیمات (جلسه ۸۲) */
 const LOAN_DEPOSITS_MARKER = "__loan_deposits_v1";
+/** وضعیت درخواست ثبت‌نام کاربرها — همان الگوی jsonb تنظیمات (جلسه ۸۴) */
+const REGISTRATIONS_MARKER = "__registrations_v1";
 
 function packSettingsRow(s: BankSettings): Row {
   return {
@@ -477,9 +486,27 @@ function packSettingsRow(s: BankSettings): Row {
       { [MESSAGES_MARKER]: s.messages ?? { fromAdmin: [], fromMembers: [] } },
       { [MEMBER_HISTORY_MARKER]: s.memberHistory ?? {} },
       { [LOAN_DEPOSITS_MARKER]: s.loanDeposits ?? {} },
+      { [REGISTRATIONS_MARKER]: s.registrationRequests ?? {} },
     ],
     duplicate_warning: s.duplicateWarning === true,
   };
+}
+
+/** نرمال‌سازی وضعیت درخواست ثبت‌نام یک کاربر از jsonb (جلسه ۸۴) */
+function normalizeRegistrationStates(value: unknown): Record<string, RegistrationRequestState> {
+  const out: Record<string, RegistrationRequestState> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const p = raw as Record<string, unknown>;
+    const status =
+      p.status === "pending" || p.status === "rejected" ? p.status : "approved";
+    out[key] = {
+      status,
+      reviewedAt: typeof p.reviewedAt === "string" ? p.reviewedAt : null,
+    };
+  }
+  return out;
 }
 
 /** نرمال‌سازی یک ردیف حساب واریز تسهیلات از jsonb */
@@ -602,6 +629,7 @@ function unpackSettingsRow(r: Row): BankSettings {
   let messages: BankMessages = { fromAdmin: [], fromMembers: [] };
   let memberHistory: Record<string, BankMemberHistoryEntry[]> = {};
   let loanDeposits: Record<string, BankLoanDeposit> = {};
+  let registrationRequests: Record<string, RegistrationRequestState> = {};
   for (const el of rawTitles) {
     if (
       el &&
@@ -655,6 +683,15 @@ function unpackSettingsRow(r: Row): BankSettings {
       loanDeposits = normalizeLoanDeposits(
         (el as Record<string, unknown>)[LOAN_DEPOSITS_MARKER],
       );
+    } else if (
+      el &&
+      typeof el === "object" &&
+      !Array.isArray(el) &&
+      REGISTRATIONS_MARKER in (el as Record<string, unknown>)
+    ) {
+      registrationRequests = normalizeRegistrationStates(
+        (el as Record<string, unknown>)[REGISTRATIONS_MARKER],
+      );
     } else if (typeof el === "string" && el.trim().length > 0) {
       titles.push(el);
     }
@@ -669,6 +706,7 @@ function unpackSettingsRow(r: Row): BankSettings {
     messages,
     memberHistory,
     loanDeposits,
+    registrationRequests,
   };
 }
 
@@ -2129,6 +2167,32 @@ export async function restoreBank(input: BankDatabase): Promise<BankDatabase> {
 
 export type UserRole = "admin" | "member";
 
+/**
+ * جلسهٔ ۸۴ — چرخهٔ ثبت‌نام عمومی: وضعیت درخواست ثبت‌نام هر کاربر.
+ * عمداً فیلد User نیست: ستون‌های جدول users در Supabase ثابت‌اند (بدون DDL)،
+ * پس مثل الگوی مارکرهای jsonb پروژه، نقشهٔ وضعیت‌ها در تنظیمات پک می‌شود
+ * (REGISTRATIONS_MARKER) و هر دو بک‌اند فایل و Supabase یکسان کار می‌کنند.
+ */
+export type RegistrationStatus = "pending" | "approved" | "rejected";
+
+export type RegistrationRequestState = {
+  status: RegistrationStatus;
+  /** زمان بررسی توسط ادمین — null یعنی هنوز در انتظار است */
+  reviewedAt: string | null;
+};
+
+/** ردیف فهرست ثبت‌نام‌ها برای پنل ادمین — join نقشهٔ وضعیت با جدول کاربران */
+export type RegistrationEntry = {
+  userId: string;
+  username: string;
+  fullName: string;
+  phone: string;
+  /** زمان ثبت‌نام (= createdAt کاربر) */
+  requestedAt: string;
+  status: RegistrationStatus;
+  reviewedAt: string | null;
+};
+
 export type User = {
   id: string;
   username: string;
@@ -2331,6 +2395,14 @@ export async function registerUser(input: {
     updatedAt: now,
   };
   db.users.push(user);
+  // جلسهٔ ۸۴ — ثبت‌نام از صفحهٔ عمومی = درخواست در انتظار تأیید/رد ادمین
+  if (!db.bank.settings.registrationRequests) {
+    db.bank.settings.registrationRequests = {};
+  }
+  db.bank.settings.registrationRequests[user.id] = {
+    status: "pending",
+    reviewedAt: null,
+  };
   await writeDb(db);
   return user;
 }
@@ -2504,6 +2576,76 @@ export async function setUserActive(
     user.updatedAt = new Date().toISOString();
     await writeDb(db);
   }
+  return user;
+}
+
+// ---------- چرخهٔ ثبت‌نام عمومی (جلسهٔ ۸۴ — تایید/رد درخواست‌ها توسط ادمین) ----------
+
+/** وضعیت درخواست ثبت‌نام یک کاربر — null یعنی خارج از چرخهٔ ثبت‌نام عمومی است */
+export async function getRegistrationState(
+  userId: string,
+): Promise<RegistrationRequestState | null> {
+  const db = await readDb();
+  return db.bank.settings.registrationRequests?.[userId] ?? null;
+}
+
+/** فهرست درخواست‌های ثبت‌نام برای پنل ادمین — در انتظار + بررسی‌شده‌ها (جدیدترین اول) */
+export async function listRegistrations(): Promise<{
+  pending: RegistrationEntry[];
+  reviewed: RegistrationEntry[];
+}> {
+  const db = await readDb();
+  const states = db.bank.settings.registrationRequests ?? {};
+  const entries: RegistrationEntry[] = [];
+  for (const u of db.users) {
+    const state = states[u.id];
+    if (!state) continue;
+    entries.push({
+      userId: u.id,
+      username: u.username,
+      fullName: u.fullName,
+      phone: u.phone,
+      requestedAt: u.createdAt,
+      status: state.status,
+      reviewedAt: state.reviewedAt,
+    });
+  }
+  const pending = entries
+    .filter((e) => e.status === "pending")
+    .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+  const reviewed = entries
+    .filter((e) => e.status !== "pending" && e.reviewedAt)
+    .sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? ""));
+  return { pending, reviewed };
+}
+
+/**
+ * بررسی درخواست ثبت‌نام توسط ادمین: approve → حساب فعال و قابل ورود می‌شود؛
+ * reject → حساب غیرفعال می‌ماند و ورود با پیام «رد شده» رد می‌شود.
+ * هر درخواست فقط یک‌بار قابل بررسی است (بررسی دوباره خطا می‌دهد).
+ */
+export async function reviewRegistration(
+  userId: string,
+  action: "approve" | "reject",
+): Promise<User> {
+  const db = await readDb();
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) throw new Error("کاربر پیدا نشد.");
+  if (!db.bank.settings.registrationRequests) {
+    db.bank.settings.registrationRequests = {};
+  }
+  const state = db.bank.settings.registrationRequests[userId];
+  if (!state || state.status !== "pending") {
+    throw new Error("این درخواست قبلاً بررسی شده است.");
+  }
+  const now = new Date().toISOString();
+  db.bank.settings.registrationRequests[userId] = {
+    status: action === "approve" ? "approved" : "rejected",
+    reviewedAt: now,
+  };
+  user.active = action === "approve";
+  user.updatedAt = now;
+  await writeDb(db);
   return user;
 }
 
