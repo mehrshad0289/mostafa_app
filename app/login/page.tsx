@@ -4,6 +4,36 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+/** وضعیت ثبت‌نام برای جعبهٔ پایین صفحه (جلسهٔ ۹۰) */
+type RegStatus = "pending" | "approved" | "rejected" | "unknown";
+
+/** پیام وضعیت ثبت‌نام به رنگ همان وضعیت — پایین صفحهٔ ورود دیده می‌شود */
+function regStatusView(status: RegStatus | null): { text: string; cls: string } | null {
+  if (!status) return null;
+  switch (status) {
+    case "pending":
+      return {
+        text: "ثبت‌نام شما ثبت شده و در انتظار تأیید مدیر است.",
+        cls: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300",
+      };
+    case "approved":
+      return {
+        text: "ثبت‌نام شما توسط مدیر تأیید شده است؛ می‌توانید با رمز خود وارد شوید.",
+        cls: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300",
+      };
+    case "rejected":
+      return {
+        text: "درخواست ثبت‌نام شما توسط مدیر رد شده است؛ با مدیر تماس بگیرید.",
+        cls: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300",
+      };
+    case "unknown":
+      return {
+        text: "ثبت‌نامی از طریق صفحهٔ ثبت‌نام برای این نام کاربری پیدا نشد.",
+        cls: "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
+      };
+  }
+}
+
 /** صفحه ورود: نام کاربری + رمز → ادمین به /admin و عضو به /dashboard می‌رود */
 export default function LoginPage() {
   const router = useRouter();
@@ -11,6 +41,32 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // جلسهٔ ۹۰ — جعبهٔ «وضعیت ثبت‌نام» پایین صفحه: بعد از تایید/رد مدیر، عضو با
+  // نام کاربری‌اش نتیجه را همین‌جا می‌بیند؛ بعد از خطای 403 ورود هم خودکار چک می‌شود
+  const [regUsername, setRegUsername] = useState("");
+  const [regStatus, setRegStatus] = useState<RegStatus | null>(null);
+  const [regBusy, setRegBusy] = useState(false);
+
+  /** بررسی وضعیت ثبت‌نام یک نام کاربری از اندپوینت عمومی و نمایش در جعبهٔ پایین */
+  async function checkRegStatus(name: string) {
+    const wanted = name.trim();
+    if (!wanted) {
+      setRegStatus(null);
+      return;
+    }
+    setRegBusy(true);
+    try {
+      const response = await fetch(
+        `/api/auth/registration-status?username=${encodeURIComponent(wanted)}`,
+      );
+      const data = (await response.json()) as { status?: RegStatus; error?: string };
+      setRegStatus(response.ok && data.status ? data.status : null);
+    } catch {
+      setRegStatus(null);
+    } finally {
+      setRegBusy(false);
+    }
+  }
 
   // کلید موقت ورود بدون رمز ادمین در route سرور می‌ماند؛ در UI هیچ نشانه‌ای از آن
   // نمایش داده نمی‌شود تا بازدیدکنندگان سایت از وجود آن خبره نشوند
@@ -30,6 +86,12 @@ export default function LoginPage() {
       };
       if (!response.ok || !data.user) {
         setError(data.error || "نام کاربری یا رمز عبور اشتباه است");
+        // جلسهٔ ۹۰ — خطاهای 403 (در انتظار تأیید / ردشده) پیغامشان خودکار در
+        // جعبهٔ وضعیت پایین صفحه هم می‌آید تا عضو بدون تماس نتیجه را ببیند
+        if (response.status === 403 && username.trim()) {
+          setRegUsername(username.trim());
+          void checkRegStatus(username);
+        }
         return;
       }
       // جلسه بیست‌وسوم: عضو بعد از ورود به پوسته موبایل جدید (/mobile) می‌رود
@@ -102,6 +164,43 @@ export default function LoginPage() {
             ثبت‌نام کنید
           </Link>
         </p>
+        <div className="border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          {/* جلسهٔ ۹۰ — وضعیت ثبت‌نام پایین صفحهٔ ورود: بعد از تایید/رد مدیر، پیغام همین‌جا می‌آید */}
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">وضعیت ثبت‌نام</p>
+          <div className="mt-2 flex gap-2">
+            <input
+              type="text"
+              value={regUsername}
+              onChange={(e) => setRegUsername(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void checkRegStatus(regUsername);
+                }
+              }}
+              dir="ltr"
+              placeholder="نام کاربری ثبت‌نام‌شده"
+              className={`${inputClass} flex-1 text-left`}
+            />
+            <button
+              type="button"
+              onClick={() => void checkRegStatus(regUsername)}
+              disabled={regBusy}
+              className="shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              {regBusy ? "…" : "بررسی وضعیت"}
+            </button>
+          </div>
+          {(() => {
+            const view = regStatusView(regStatus);
+            if (!view) return null;
+            return (
+              <p className={`mt-3 rounded-xl border px-3 py-2 text-xs leading-5 ${view.cls}`} role="status">
+                {view.text}
+              </p>
+            );
+          })()}
+        </div>
       </form>
     </main>
   );

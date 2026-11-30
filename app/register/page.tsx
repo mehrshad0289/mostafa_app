@@ -130,6 +130,11 @@ export default function RegisterPage() {
         {success && (
           <p className="text-sm text-emerald-700 dark:text-emerald-400" role="status">
             {success}
+            {/* جلسهٔ ۹۰ — راهنمای دیدن نتیجهٔ تایید/رد در پایین صفحهٔ ورود */}
+            <span className="mt-2 block text-xs text-zinc-500 dark:text-zinc-400">
+              نتیجهٔ تأیید یا رد ثبت‌نام‌تان را می‌توانید در پایین صفحهٔ ورود، با
+              بخش «وضعیت ثبت‌نام» و نام کاربری‌تان ببینید.
+            </span>
           </p>
         )}
         <button

@@ -2364,6 +2364,24 @@ export async function findUserByUsername(username: string): Promise<User | null>
   return db.users.find((u) => u.username === wanted) ?? null;
 }
 
+/**
+ * جلسهٔ ۹۰ — وضعیت ثبت‌نام عمومی برای نمایش در پایین صفحهٔ ورود (بدون احراز هویت):
+ * فقط خودِ وضعیت برگردانده می‌شود (pending/approved/rejected) و هیچ دادهٔ دیگری
+ * نه؛ برای کاربر ناموجود یا حسابی که از چرخهٔ ثبت‌نام عمومی نیامده (مثل حساب
+ * دستی ادمین) null برمی‌گردد تا API فقط «unknown» بگوید. تطبیق نام کاربری
+ * بی‌حساس به بزرگی/کوچکی حروف است تا تایپ عضو رد نشود.
+ */
+export async function getRegistrationStatusByUsername(
+  username: string,
+): Promise<RegistrationStatus | null> {
+  const wanted = username.trim().toLowerCase();
+  if (!wanted) return null;
+  const db = await readDb();
+  const user = db.users.find((u) => u.username.toLowerCase() === wanted);
+  if (!user) return null;
+  return db.bank.settings.registrationRequests?.[user.id]?.status ?? null;
+}
+
 /** اعتبارسنجی نام کاربری: حداقل ۳ نویسه انگلیسی/عدد/نقطه/خط تیره/زیرخط */
 function assertUsername(username: string): string {
   const wanted = username.trim();
