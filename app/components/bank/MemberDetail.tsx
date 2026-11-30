@@ -29,6 +29,16 @@ type MemberDetailProps = {
   history: BankMemberHistoryEntry[];
   onBack: () => void;
   onRefresh: () => void;
+  /**
+   * جلسه ۸۵ — عملیات عضو از سر پروندهٔ مالی انجام می‌شود (فهرست اعضا فقط
+   * جدول عنوانی است): ویرایش، حذف، حساب ورود و پرداخت سهم ماهانه. همه اختیاری‌اند.
+   */
+  hasAccount?: boolean;
+  onEditMember?: () => void;
+  onDeleteMember?: () => void;
+  onOpenAccount?: () => void;
+  onQuickPayShare?: (monthlyDue: number) => Promise<void> | void;
+  quickPayBusy?: boolean;
 };
 
 const TYPE_LABELS: Record<BankDeposit["type"], string> = {
@@ -124,6 +134,12 @@ export default function MemberDetail({
   history,
   onBack,
   onRefresh,
+  hasAccount = false,
+  onEditMember,
+  onDeleteMember,
+  onOpenAccount,
+  onQuickPayShare,
+  quickPayBusy = false,
 }: MemberDetailProps) {
   const hydrated = useHydrated();
   /** فرم تسویه باز است (استپ ۱۴) */
@@ -413,7 +429,7 @@ export default function MemberDetail({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-medium">پرونده مالی — {member.name}</h2>
+          <h2 className="text-xl font-bold">پرونده مالی — {member.name}</h2>
           <p className="mt-1 text-xs text-zinc-500">
             {member.phone ? <span dir="ltr">{member.phone}</span> : "بدون تلفن"}
             {" · "}
@@ -429,6 +445,58 @@ export default function MemberDetail({
           بازگشت به فهرست
         </button>
       </div>
+
+      {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود */}
+      {(onQuickPayShare || onEditMember || onDeleteMember || onOpenAccount) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {onQuickPayShare && (
+            <button
+              type="button"
+              onClick={() => detail && void onQuickPayShare(detail.due.monthlyDue)}
+              disabled={
+                !detail ||
+                member.settled ||
+                (detail?.due.monthlyDue ?? 0) <= 0 ||
+                quickPayBusy
+              }
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-sm text-white transition-colors hover:bg-emerald-500 disabled:opacity-40"
+            >
+              {quickPayBusy ? "در حال ثبت…" : "پرداخت سهم ماهانه"}
+            </button>
+          )}
+          {onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className={
+                hasAccount
+                  ? "rounded-xl border border-emerald-300 px-4 py-2 text-sm text-emerald-700 transition-colors hover:border-emerald-400 dark:border-emerald-800 dark:text-emerald-400"
+                  : "rounded-xl border border-amber-300 px-4 py-2 text-sm text-amber-700 transition-colors hover:border-amber-400 dark:border-amber-800 dark:text-amber-400"
+              }
+            >
+              حساب ورود{hasAccount ? " (دارد)" : " (ندارد)"}
+            </button>
+          )}
+          {onEditMember && (
+            <button
+              type="button"
+              onClick={onEditMember}
+              className={`${inputClass} bg-white dark:bg-zinc-950`}
+            >
+              ویرایش عضو
+            </button>
+          )}
+          {onDeleteMember && (
+            <button
+              type="button"
+              onClick={onDeleteMember}
+              className="rounded-xl border border-red-200 px-4 py-2 text-sm text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+            >
+              حذف عضو
+            </button>
+          )}
+        </div>
+      )}
 
       {!detail ? (
         <p className="text-sm text-zinc-500">در حال محاسبه…</p>

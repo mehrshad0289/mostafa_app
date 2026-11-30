@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   installmentStatuses,
   interpretStoredDate,
@@ -129,6 +129,11 @@ export default function LoansTab({
     text: string;
     label: string;
   } | null>(null);
+  /**
+   * جلسه ۸۵ — وام باز شده؛ فهرست وام‌ها جدولی است و جزئیات هر وام (جدول اقساط،
+   * پرداخت‌ها و دکمه‌ها) فقط با لمس ردیف آن باز می‌شود — هم‌زمان یک وام باز است
+   */
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const sorted = useMemo(() => {
     if (!hydrated) return [];
@@ -529,8 +534,8 @@ export default function LoansTab({
       )}
 
       <p className="text-xs text-zinc-500">
-        {faNum(filtered.length)} از {faNum(loans.length)} وام — برای پرداخت هر قسط،
-        روی «سررسید» آن کلیک کنید.
+        {faNum(filtered.length)} از {faNum(loans.length)} وام — با لمس هر ردیف،
+        جزئیات و جدول اقساط باز می‌شود.
       </p>
 
       {filtered.length === 0 ? (
@@ -540,8 +545,19 @@ export default function LoansTab({
             : "وامی مطابق جست‌وجو پیدا نشد."}
         </p>
       ) : (
-        <ul className="space-y-3">
-          {filtered.map((loan) => {
+        <div className="overflow-x-auto rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
+          <table className="w-full min-w-[640px] text-right text-sm">
+            <thead className="bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-900">
+              <tr>
+                <th className="px-4 py-3 font-medium">عضو</th>
+                <th className="px-4 py-3 font-medium">تاریخ ثبت</th>
+                <th className="px-4 py-3 font-medium">اقساط</th>
+                <th className="px-4 py-3 font-medium">مانده</th>
+                <th className="px-4 py-3 font-medium">وضعیت</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((loan) => {
             const paid = loanPaid(loan);
             const remaining = loanRemaining(loan);
             // جلسه ۷۸ — اقساط پرداخت‌نشده برای ثبت هم‌زمان چند قسط
@@ -571,90 +587,90 @@ export default function LoansTab({
               : "";
             // جلسه ۸۲ — رکورد واریز این وام (روز واریز + پیوست) برای نمایش کامل
             const depositInfo = loanDeposits[loan.id];
+            // جلسه ۸۵ — جزئیات فقط برای وام لمس‌شده باز می‌شود
+            const open = expandedId === loan.id;
             return (
-              <li
-                key={loan.id}
-                className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-medium">
-                      وام {loan.memberName}
-                      <span
-                        className={`mr-2 rounded-lg border px-2 py-0.5 text-[11px] font-normal ${LOAN_STATUS_TONE[loan.status]}`}
-                      >
-                        {LOAN_STATUS_LABELS[loan.status]}
-                      </span>
-                    </h3>
-                    <p className="text-xs text-zinc-500">
-                      اصل {toMoney(loan.principal)} ·{" "}
-                      {loan.interestMode === "beginning"
-                        ? "سود کسر از ابتدا"
-                        : "سود اضافه به انتها"}{" "}
-                      {toMoney(loan.interestAmount)} · کل بدهی{" "}
-                      {toMoney(loan.totalAmount)} · پرداختی به عضو{" "}
-                      {toMoney(loan.disbursedAmount)}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openPayment(loan)}
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500"
+              <Fragment key={loan.id}>
+                <tr
+                  onClick={() => setExpandedId(open ? null : loan.id)}
+                  className={`cursor-pointer border-t border-zinc-200 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/60 ${
+                    open ? "bg-primary-50/50 dark:bg-primary-950/30" : ""
+                  }`}
+                >
+                  <td className="px-4 py-3">
+                    <span className="text-base font-bold">{loan.memberName}</span>
+                    {loan.note && (
+                      <p className="mt-0.5 max-w-64 truncate text-[11px] text-zinc-500">
+                        {loan.note}
+                      </p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-zinc-500">
+                    {faDate(loan.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    {faNum(loan.installmentCount - unpaidInstallments.length)} از{" "}
+                    {faNum(loan.installmentCount)}
+                  </td>
+                  <td className="px-4 py-3 text-xs font-semibold">
+                    {toMoney(remaining)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-lg border px-2 py-0.5 text-[11px] ${LOAN_STATUS_TONE[loan.status]}`}
                     >
-                      ثبت پرداخت قسط
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDepositEdit({
-                          loan,
-                          deposit: {
-                            ...EMPTY_DEPOSIT,
-                            ...(depositInfo
-                              ? {
-                                  day: depositInfo.day,
-                                  note: depositInfo.note,
-                                  kind: depositInfo.attachment?.kind ?? "none",
-                                  image:
-                                    depositInfo.attachment?.kind === "image"
-                                      ? depositInfo.attachment.data
-                                      : "",
-                                  imageName:
-                                    depositInfo.attachment?.kind === "image"
-                                      ? (depositInfo.attachment.name ?? "")
-                                      : "",
-                                  text:
-                                    depositInfo.attachment?.kind === "text"
-                                      ? depositInfo.attachment.data
-                                      : "",
-                                }
-                              : {}),
-                          },
-                        })
-                      }
-                      className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
-                    >
-                      {depositInfo ? "ویرایش واریز" : "ثبت واریز"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(loan)}
-                      className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                    >
-                      حذف وام
-                    </button>
-                  </div>
-                </div>
+                      {LOAN_STATUS_LABELS[loan.status]}
+                    </span>
+                  </td>
+                </tr>
+                {open && (
+                  <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                    <td colSpan={5} className="bg-zinc-50/60 p-4 dark:bg-zinc-900/40">
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-base font-bold">
+                            وام {loan.memberName}
+                            <span
+                              className={`mr-2 rounded-lg border px-2 py-0.5 text-[11px] font-normal ${LOAN_STATUS_TONE[loan.status]}`}
+                            >
+                              {LOAN_STATUS_LABELS[loan.status]}
+                            </span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedId(null)}
+                            className="rounded-full px-3 py-1.5 text-[11px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          >
+                            بستن جزئیات
+                          </button>
+                        </div>
 
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+                        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
                   <div>
-                    <dt className="text-[11px] text-zinc-500">مانده وام</dt>
-                    <dd className="font-semibold">{toMoney(remaining)}</dd>
+                    <dt className="text-[11px] text-zinc-500">اصل وام</dt>
+                    <dd className="font-semibold">{toMoney(loan.principal)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-zinc-500">
+                      {loan.interestMode === "beginning" ? "سود (کسر از ابتدا)" : "سود (اضافه به انتها)"}
+                    </dt>
+                    <dd>{toMoney(loan.interestAmount)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-zinc-500">کل بدهی</dt>
+                    <dd>{toMoney(loan.totalAmount)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-zinc-500">پرداختی به عضو</dt>
+                    <dd>{toMoney(loan.disbursedAmount)}</dd>
                   </div>
                   <div>
                     <dt className="text-[11px] text-zinc-500">پرداخت‌شده</dt>
                     <dd>{toMoney(paid)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-zinc-500">مانده بازپرداخت</dt>
+                    <dd className="font-semibold">{toMoney(remaining)}</dd>
                   </div>
                   <div>
                     <dt className="text-[11px] text-zinc-500">اقساط</dt>
@@ -674,8 +690,60 @@ export default function LoansTab({
                 </dl>
 
                 {loan.note && (
-                  <p className="text-xs text-zinc-500">{loan.note}</p>
+                  <p className="text-xs leading-6 text-zinc-500">
+                    یادداشت: {loan.note}
+                  </p>
                 )}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openPayment(loan)}
+                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500"
+                  >
+                    ثبت پرداخت قسط
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDepositEdit({
+                        loan,
+                        deposit: {
+                          ...EMPTY_DEPOSIT,
+                          ...(depositInfo
+                            ? {
+                                day: depositInfo.day,
+                                note: depositInfo.note,
+                                kind: depositInfo.attachment?.kind ?? "none",
+                                image:
+                                  depositInfo.attachment?.kind === "image"
+                                    ? depositInfo.attachment.data
+                                    : "",
+                                imageName:
+                                  depositInfo.attachment?.kind === "image"
+                                    ? (depositInfo.attachment.name ?? "")
+                                    : "",
+                                text:
+                                  depositInfo.attachment?.kind === "text"
+                                    ? depositInfo.attachment.data
+                                    : "",
+                              }
+                            : {}),
+                        },
+                      })
+                    }
+                    className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                  >
+                    {depositInfo ? "ویرایش واریز" : "ثبت واریز"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(loan)}
+                    className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                  >
+                    حذف وام
+                  </button>
+                </div>
 
                 {/* جلسه ۸۲ — نمایش کامل رکورد واریز وام (روز واریز + پیوست عکس/متن) */}
                 {depositInfo && (
@@ -726,8 +794,7 @@ export default function LoansTab({
                     خودش دکمهٔ پرداخت است (به درخواست کاربر: «با زدن سررسید پرداخت کند») */}
                 <div className="space-y-1">
                   <h4 className="text-xs font-medium text-zinc-500">
-                    جدول اقساط ({faNum(loan.schedule.length)}) — سررسید قسط پرداخت‌نشده
-                    برای ثبت پرداخت کلیک‌شدنی است
+                    جدول اقساط ({faNum(loan.schedule.length)})
                   </h4>
                   <div className="max-h-64 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                     <table className="w-full text-right text-xs">
@@ -1059,10 +1126,16 @@ export default function LoansTab({
                     </ul>
                   </div>
                 )}
-              </li>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
             );
           })}
-        </ul>
+            </tbody>
+          </table>
+        </div>
       )}
 
       {/* جلسه ۷۹ — نمایشگر تمام‌صفحهٔ عکس رسید */}

@@ -296,13 +296,6 @@ export default function MembersTab({
     }
   }
 
-  function cardTone(row: MemberRow): string {
-    if (row.member.settled) return "border-zinc-300 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900";
-    if (row.due?.overdue)
-      return "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40";
-    return "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950";
-  }
-
   function nameTone(row: MemberRow): string {
     if (row.member.settled) {
       const net = row.member.settlementNet;
@@ -381,6 +374,22 @@ export default function MembersTab({
           history={memberHistory[detailMember.id] ?? []}
           onBack={() => setDetailId(null)}
           onRefresh={onRefresh}
+          /** جلسه ۸۵ — عملیات عضو از سر پروندهٔ مالی انجام می‌شود، نه فهرست */
+          hasAccount={accountByMemberId.has(detailMember.id)}
+          onEditMember={() => {
+            setDetailId(null);
+            openEdit(detailMember);
+          }}
+          onDeleteMember={() => {
+            setDetailId(null);
+            setDeleting(detailMember);
+          }}
+          onOpenAccount={() => {
+            setDetailId(null);
+            openAccountPanel(detailMember);
+          }}
+          onQuickPayShare={(monthlyDue) => quickPayShare(detailMember, monthlyDue)}
+          quickPayBusy={quickPayId === detailMember.id}
         />
       ) : (
         <>
@@ -577,7 +586,8 @@ export default function MembersTab({
       )}
 
       <p className="text-xs text-zinc-500">
-        {faNum(filtered.length)} از {faNum(members.length)} عضو
+        {faNum(filtered.length)} از {faNum(members.length)} عضو — با لمس هر ردیف،
+        پروندهٔ مالی عضو باز می‌شود.
       </p>
 
       {filtered.length === 0 ? (
@@ -587,132 +597,85 @@ export default function MembersTab({
             : "عضویی مطابق جست‌وجو پیدا نشد."}
         </p>
       ) : (
-        <ul className="space-y-3">
-          {filtered.map((row) => {
-            const { member, due, debt } = row;
-            const net =
-              member.settlementNet ??
-              (due && debt != null ? due.credit - debt : null);
-            return (
-              <li
-                key={member.id}
-                className={`rounded-2xl border p-4 shadow-sm ${cardTone(row)}`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <h3 className={`text-base font-medium ${nameTone(row)}`}>
-                      {member.name}
-                    </h3>
-                    <p className="text-xs text-zinc-500">
-                      {member.phone ? (
-                        <span dir="ltr">{member.phone}</span>
-                      ) : (
-                        "بدون تلفن"
+        <div className="overflow-x-auto rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
+          <table className="w-full min-w-[720px] text-right text-sm">
+            <thead className="bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-900">
+              <tr>
+                <th className="px-4 py-3 font-medium">عضو</th>
+                <th className="px-4 py-3 font-medium">اعتبار (جمع واریزی سهام)</th>
+                <th className="px-4 py-3 font-medium">مانده تعهد ماه</th>
+                <th className="px-4 py-3 font-medium">بدهی کل</th>
+                <th className="px-4 py-3 font-medium">مانده خالص</th>
+                <th className="px-4 py-3 font-medium">وضعیت</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((row) => {
+                const { member, due, debt } = row;
+                const net =
+                  member.settlementNet ??
+                  (due && debt != null ? due.credit - debt : null);
+                return (
+                  <tr
+                    key={member.id}
+                    onClick={() => setDetailId(member.id)}
+                    className="cursor-pointer border-t border-zinc-200 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/60"
+                  >
+                    <td className="px-4 py-3">
+                      <span className={`text-base font-bold ${nameTone(row)}`}>
+                        {member.name}
+                      </span>
+                      {member.phone && (
+                        <p className="mt-0.5 text-[11px] text-zinc-500" dir="ltr">
+                          {member.phone}
+                        </p>
                       )}
-                      {" · "}
-                      {faNum(member.shares)} سهم
-                      {member.settled && " · تسویه‌شده"}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetailId(member.id)}
-                      className="rounded-xl border border-zinc-200 px-3 py-1.5 text-xs text-zinc-700 transition-colors hover:border-primary-400 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600"
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {due ? toMoney(due.credit) : "…"}
+                    </td>
+                    <td
+                      className={`px-4 py-3 text-xs ${
+                        due && due.left > 0
+                          ? "text-red-600 dark:text-red-400"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }`}
                     >
-                      پرونده مالی
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openAccountPanel(member)}
-                      className={
-                        accountByMemberId.has(member.id)
-                          ? "rounded-xl border border-emerald-300 px-3 py-1.5 text-xs text-emerald-700 transition-colors hover:border-emerald-400 dark:border-emerald-800 dark:text-emerald-400"
-                          : "rounded-xl border border-amber-300 px-3 py-1.5 text-xs text-amber-700 transition-colors hover:border-amber-400 dark:border-amber-800 dark:text-amber-400"
-                      }
+                      {due ? toMoney(due.left) : "…"}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {debt != null ? toMoney(debt) : "…"}
+                    </td>
+                    <td
+                      className={`px-4 py-3 text-xs font-semibold ${
+                        net != null && net < 0
+                          ? "text-amber-700 dark:text-amber-400"
+                          : "text-emerald-700 dark:text-emerald-400"
+                      }`}
                     >
-                      حساب ورود
-                      {accountByMemberId.has(member.id) ? " (دارد)" : " (ندارد)"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void quickPayShare(member, due!.monthlyDue)}
-                      disabled={
-                        !due ||
-                        due.monthlyDue <= 0 ||
-                        member.settled ||
-                        quickPayId === member.id
-                      }
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500 disabled:opacity-40"
-                    >
-                      {quickPayId === member.id ? "در حال ثبت…" : "پرداخت سهم ماهانه"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(member)}
-                      className="rounded-xl border border-zinc-200 px-3 py-1.5 text-xs text-zinc-700 transition-colors hover:border-primary-400 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600"
-                    >
-                      ویرایش
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(member)}
-                      className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                    >
-                      حذف
-                    </button>
-                  </div>
-                </div>
-
-                {due && (
-                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">
-                        اعتبار (جمع واریزی سهام)
-                      </dt>
-                      <dd className="font-semibold">{toMoney(due.credit)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">مانده تعهد ماه جاری</dt>
-                      <dd className={due.left > 0 ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}>
-                        {toMoney(due.left)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">بدهی کل (تعهد + وام)</dt>
-                      <dd>{debt != null ? toMoney(debt) : "—"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">تعهد ماهانه</dt>
-                      <dd>{toMoney(due.monthlyDue)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">مانده خالص</dt>
-                      <dd className={net != null && net < 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}>
-                        {net != null ? toMoney(net) : "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-zinc-500">وضعیت تسویه</dt>
-                      <dd>
-                        {member.settled ? "تسویه‌شده" : "در جریان"}
-                        {!member.settled && due.overdue && (
-                          <span className="mr-1 text-red-600 dark:text-red-400">
-                            · عقب‌افتاده
-                          </span>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
-
-                {member.note && (
-                  <p className="mt-2 text-xs text-zinc-500">{member.note}</p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                      {net != null ? toMoney(net) : "…"}
+                    </td>
+                    <td className="px-4 py-3">
+                      {member.settled ? (
+                        <span className="rounded-lg border border-emerald-200 px-2 py-0.5 text-[11px] text-emerald-700 dark:border-emerald-900 dark:text-emerald-400">
+                          تسویه‌شده
+                        </span>
+                      ) : due?.overdue ? (
+                        <span className="rounded-lg border border-red-200 px-2 py-0.5 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400">
+                          عقب‌افتاده
+                        </span>
+                      ) : (
+                        <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">
+                          در جریان
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
         </>
       )}

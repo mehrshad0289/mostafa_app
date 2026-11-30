@@ -16,7 +16,7 @@ export default function BankMembersPage() {
     <AdminShell>
       <BankSection
         title="اعضا"
-        subtitle="ثبت عضو مالی، حساب‌های ورود و کارت عضویت"
+        subtitle="فهرست جدولی اعضا — پروندهٔ مالی هر عضو با لمس ردیف باز می‌شود"
         icon="user"
         loading={loading}
         error={error}
