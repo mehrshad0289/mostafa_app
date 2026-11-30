@@ -5,4 +5,8 @@
     <string name="download_unsupported">دریافت این فایل در اپ پشتیبانی نمی‌شود؛ لطفاً از مرورگر استفاده کنید</string>
     <string name="download_failed">دانلود ناموفق بود</string>
     <string name="open_link_failed">برنامه‌ای برای باز کردن این پیوند پیدا نشد</string>
+    <string name="offline_title">اتصال برقرار نشد</string>
+    <string name="offline_message">سایت «فَم بانک» موقتاً در دسترس نیست یا اتصال اینترنت قطع است. وقتی سایت دوباره فعال شود، با لمس دکمهٔ زیر اپ وصل می‌شود.</string>
+    <string name="server_title">سرور در دسترس نیست</string>
+    <string name="server_message">آدرس سایت «فَم بانک» در سرویس میزبانی موقتاً غیرفعال است؛ این مشکل از اپ یا گوشی شما نیست. تا فعال‌شدن دوبارهٔ سایت، اپ همین صفحه را نشان می‌دهد و بعد از آن با دکمهٔ زیر وصل می‌شود.</string>
 </resources>

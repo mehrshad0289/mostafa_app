@@ -15,6 +15,7 @@ import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -72,7 +73,17 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    showOfflinePage();
+                    showUnavailablePage(R.string.offline_title, R.string.offline_message);
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                // خطای HTTP روی فریم اصلی (مثل ۴۰۴ وقتی سایت روی سرویس میزبانی فعال نیست)
+                // هم باید صفحهٔ فارسی برنددار بیاید — وگرنه متن خام انگلیسیِ سرور نشان
+                // داده می‌شود و کاربر فکر می‌کند اپ «باز نمی‌شود».
+                if (request.isForMainFrame()) {
+                    showUnavailablePage(R.string.server_title, R.string.server_message);
                 }
             }
         });
@@ -123,7 +134,7 @@ public class MainActivity extends Activity {
     }
 
     /** صفحهٔ فارسی برنددار برای وقتی سایت در دسترس نیست؛ دکمهٔ «تلاش دوباره» دارد. */
-    private void showOfflinePage() {
+    private void showUnavailablePage(int titleRes, int messageRes) {
         String html = "<!DOCTYPE html><html dir=\"rtl\" lang=\"fa\"><head>"
                 + "<meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -138,9 +149,8 @@ public class MainActivity extends Activity {
                 + "button:active{opacity:.85}"
                 + "</style></head><body><div class=\"card\">"
                 + "<div class=\"logo\">ف</div>"
-                + "<h1>اتصال برقرار نشد</h1>"
-                + "<p>سایت «فَم بانک» موقتاً در دسترس نیست یا اتصال اینترنت قطع است."
-                + "<br>وقتی سایت دوباره فعال شود، با لمس دکمهٔ زیر اپ وصل می‌شود.</p>"
+                + "<h1>" + getString(titleRes) + "</h1>"
+                + "<p>" + getString(messageRes) + "</p>"
                 + "<button onclick=\"location.replace('" + START_URL + "')\">تلاش دوباره</button>"
                 + "</div></body></html>";
         webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
