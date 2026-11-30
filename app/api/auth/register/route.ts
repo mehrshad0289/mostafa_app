@@ -11,6 +11,7 @@ export async function POST(request: Request) {
     password?: unknown;
     fullName?: unknown;
     phone?: unknown;
+    gender?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
       password: body.password,
       fullName: typeof body.fullName === "string" ? body.fullName : "",
       phone: typeof body.phone === "string" ? body.phone : "",
+      gender: body.gender === "female" ? "female" : body.gender === "male" ? "male" : undefined,
     });
     return NextResponse.json(
       {

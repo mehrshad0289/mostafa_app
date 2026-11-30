@@ -57,6 +57,8 @@ export default function AdminUsersPage() {
   const [fFullName, setFFullName] = useState("");
   const [fPhone, setFPhone] = useState("");
   const [fRole, setFRole] = useState<Role>("member");
+  // جلسهٔ ۹۳ — جنسیت رکورد عضوِ خودکار (وقتی ادمین عضوی انتخاب نکند)
+  const [fGender, setFGender] = useState<"male" | "female">("male");
   const [busy, setBusy] = useState(false);
 
   const [editUser, setEditUser] = useState<UserRow | null>(null);
@@ -95,6 +97,7 @@ export default function AdminUsersPage() {
     setFFullName("");
     setFPhone("");
     setFRole("member");
+    setFGender("male");
     setError("");
     setNotice("");
     setShowCreate(true);
@@ -114,6 +117,7 @@ export default function AdminUsersPage() {
           fullName: fFullName,
           phone: fPhone,
           role: fRole,
+          gender: fGender,
         }),
       });
       const data = (await response.json()) as { user?: UserRow; error?: string };
@@ -529,6 +533,16 @@ export default function AdminUsersPage() {
               >
                 <option value="member">عضو</option>
                 <option value="admin">ادمین</option>
+              </select>
+            </Field>
+            <Field label="جنسیت (برای رکورد عضوِ خودکار)">
+              <select
+                value={fGender}
+                onChange={(e) => setFGender(e.target.value === "female" ? "female" : "male")}
+                className={inputClass}
+              >
+                <option value="male">مرد</option>
+                <option value="female">زن</option>
               </select>
             </Field>
             <ModalError error={error} />

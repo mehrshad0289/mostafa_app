@@ -511,6 +511,7 @@ function normalizeRegistrationStates(value: unknown): Record<string, Registratio
     out[key] = {
       status,
       reviewedAt: typeof p.reviewedAt === "string" ? p.reviewedAt : null,
+      gender: p.gender === "female" ? "female" : p.gender === "male" ? "male" : undefined,
     };
   }
   return out;
@@ -2196,6 +2197,8 @@ export type RegistrationRequestState = {
   status: RegistrationStatus;
   /** زمان بررسی توسط ادمین — null یعنی هنوز در انتظار است */
   reviewedAt: string | null;
+  /** جلسهٔ ۹۳ — جنسیتِ اعلام‌شده در فرم ثبت‌نام؛ در ساخت خودکار رکورد عضو استفاده می‌شود */
+  gender?: "male" | "female";
 };
 
 /** ردیف فهرست ثبت‌نام‌ها برای پنل ادمین — join نقشهٔ وضعیت با جدول کاربران */
@@ -2406,6 +2409,7 @@ export async function registerUser(input: {
   password: string;
   fullName?: string;
   phone?: string;
+  gender?: unknown;
 }): Promise<User> {
   const username = assertUsername(input.username);
   assertNewPassword(input.password);
@@ -2437,6 +2441,8 @@ export async function registerUser(input: {
   db.bank.settings.registrationRequests[user.id] = {
     status: "pending",
     reviewedAt: null,
+    // جلسهٔ ۹۳ — جنسیت اعلام‌شده در فرم ثبت‌نام (برای ساخت خودکار رکورد عضو هنگام تایید)
+    gender: input.gender === "female" ? "female" : input.gender === "male" ? "male" : undefined,
   };
   await writeDb(db);
   return user;
@@ -2487,26 +2493,30 @@ function assertNewPassword(password: string): string {
  * جلسهٔ ۹۲ (درخواست کاربر — «اگر کاربری درخواست ثبت‌نام داد و پذیرفته شد دیگر جز
  * اعضا می‌شود») — ساخت خودکار رکورد عضو بانک برای کاربرِ عضوِ فعالِ بدون رکورد معتبر
  * و وصل کردن آن با memberId. نام از fullName (یا username)، تلفن از پروفایل کاربر و
- * سهم اولیه ۱ است؛ جنسیت پیش‌فرض «مرد» است چون فرم ثبت‌نام عمومی جنسیت نمی‌گیرد و
- * ادمین می‌تواند بعداً آن را در بخش اعضا ویرایش کند. اگر کاربر قبلاً به عضوی معتبر
+ * سهم اولیه ۱ است؛ جنسیت از genderHint یا فیلد جنسیتِ فرم ثبت‌نام (جلسهٔ ۹۳، در
+ * درخواست ثبت‌نام ذخیره می‌شود) گرفته می‌شود و در نهایت «مرد»؛ ادمین می‌تواند در
  * وصل باشد، کاری نمی‌کند (null برمی‌گرداند).
  */
 function ensureMemberRecordForUser(
   db: Database,
   user: User,
   source: string,
+  /** جلسهٔ ۹۳ — جنسیتِ صریح (از فرم ثبت‌نام/ساخت کاربر)؛ در نبودش از درخواست ثبت‌نام خوانده می‌شود */
+  genderHint?: "male" | "female",
 ): BankMember | null {
   if (user.role !== "member" || !user.active) return null;
   const linked = user.memberId
     ? db.bank.members.find((m) => m.id === user.memberId)
     : undefined;
   if (linked) return null;
+  const gender =
+    genderHint ?? db.bank.settings.registrationRequests?.[user.id]?.gender ?? "male";
   const member: BankMember = {
     id: bankUid(),
     name: user.fullName.trim() || user.username,
     shares: 1,
     phone: user.phone.trim(),
-    gender: "male",
+    gender: gender === "female" ? "female" : "male",
     note: `${source} (${user.username})`,
     totalDeposited: 0,
     settled: false,
@@ -2540,10 +2550,14 @@ export async function createUser(input: {
   phone?: string;
   role?: unknown;
   memberId?: string | null;
+  /** جلسهٔ ۹۳ — جنسیت رکورد عضوِ خودکار وقتی ادمین عضوی انتخاب نکرده باشد */
+  gender?: unknown;
 }): Promise<User> {
   const username = assertUsername(input.username);
   assertNewPassword(input.password);
   const role = assertRole(input.role);
+  const genderHint =
+    input.gender === "female" ? "female" : input.gender === "male" ? "male" : undefined;
   const db = await readDb();
   if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
     throw new Error("این نام کاربری قبلاً ثبت شده است.");
@@ -2571,7 +2585,7 @@ export async function createUser(input: {
     if (explicitMemberId) {
       user.memberId = explicitMemberId;
     } else {
-      ensureMemberRecordForUser(db, user, "ساخت کاربر توسط ادمین");
+      ensureMemberRecordForUser(db, user, "ساخت کاربر توسط ادمین", genderHint);
     }
   }
   db.users.push(user);
@@ -2737,7 +2751,7 @@ export async function reviewRegistration(
   // کاربر تأییدشده خودکار ساخته و با memberId وصل می‌شود تا هم در بخش «اعضا» دیده
   // شود هم پنل خودِ عضو (که رکوردش را با memberId می‌بیند) خالی نماند.
   const createdMember =
-    action === "approve" ? ensureMemberRecordForUser(db, user, "تایید ثبت‌نام عمومی") : null;
+    action === "approve" ? ensureMemberRecordForUser(db, user, "تایید ثبت‌نام عمومی", state.gender) : null;
   user.updatedAt = now;
   await writeDb(db);
   return { user, createdMember };

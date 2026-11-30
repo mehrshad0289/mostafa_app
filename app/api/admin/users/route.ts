@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     phone?: unknown;
     role?: unknown;
     memberId?: unknown;
+    gender?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       fullName: typeof body.fullName === "string" ? body.fullName : "",
       phone: typeof body.phone === "string" ? body.phone : "",
       role: body.role,
+      gender: body.gender === "female" ? "female" : body.gender === "male" ? "male" : undefined,
       memberId:
         typeof body.memberId === "string" && body.memberId ? body.memberId : null,
     });

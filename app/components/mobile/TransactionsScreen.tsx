@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import ClayIcon, { type ClayIconName, type ClayTone } from "./ClayIcon";
 import { jalaliParts } from "@/lib/bank";
-import { isWithdrawType } from "@/lib/deposit-types";
+import { isMemberDepositIn, isWithdrawType } from "@/lib/deposit-types";
 import type { NavTarget } from "./nav";
 import { useBackHandler } from "./backGuard";
 import type { BankDeposit, BankLoan, BankLoanPayment, PaymentRequest, PublicUser } from "@/lib/db";
@@ -78,6 +78,8 @@ const DEPOSIT_KIND_LABEL: Record<BankDeposit["type"], string> = {
   withdraw_profit: "برداشت سود بانک",
 };
 
+
+
 /** جلسه ۵۸/۵۹ — انواع «جدا از سهام و اقساط رسمی» برای بخش متفرقه و برچسب بدهکار/طلبکار:
  *  همهٔ تراکنش‌های دفتری مدیر (ثبت‌شده با فرم ثبت تراکنش) + سود خودکار وام */
 const MISC_FAMILY_KINDS = new Set<TxRow["kind"]>([
@@ -110,7 +112,7 @@ function faDateTime(iso: string): { date: string; time: string } {
 /** جلسه ۵۱ — شرح ساده هر تراکنش برای مودال جزئیات (توضیحات بعد از لمس، به درخواست کاربر) */
 function txDescription(row: TxRow, isAdmin: boolean): string {
   if (row.kind === "pending-share")
-    return "درخواست واریز سهام هنوز بررسی نشده است؛ پس از تأیید مدیر به تراکنش تبدیل می‌شود.";
+    return "درخواست پرداخت سهام هنوز بررسی نشده است؛ پس از تأیید مدیر در بانک ثبت می‌شود.";
   if (row.kind === "pending-installment")
     return isAdmin
       ? "درخواست پرداخت قسط هنوز بررسی نشده است؛ پس از تأیید، واریز قسط در بانک ثبت می‌شود."
@@ -128,6 +130,10 @@ function txDescription(row: TxRow, isAdmin: boolean): string {
     return isAdmin
       ? "پرداخت قسط توسط مدیر در بانک ثبت شد."
       : "پرداخت قسط شما توسط مدیر در بانک ثبت شد.";
+  // جلسهٔ ۹۳ — پرداخت سهام عضو از حساب او خارج می‌شود (برداشت قرمز)، نه واریز
+  if (row.deposit && !isAdmin && row.deposit.type === "share") {
+    return "پرداخت سهام شما توسط مدیر در بانک ثبت شد؛ از حساب شما کسر می‌شود.";
+  }
   if (row.deposit && isWithdrawType(row.deposit.type)) {
     const label = DEPOSIT_KIND_LABEL[row.deposit.type];
     return isAdmin
@@ -301,8 +307,11 @@ export default function TransactionsScreen({ me, onNavigate }: TransactionsScree
     deposits.forEach((d) => {
       const kindLabel = DEPOSIT_KIND_LABEL[d.type || "share"];
       // جلسه ۵۹ — همهٔ انواع withdraw_* برای هر دو نقش «برداشت» قرمز هستند؛
-      // بقیهٔ واریزی‌ها «واریز» سبز
+      // جلسهٔ ۹۳ (به درخواست کاربر) — از نگاه عضو فقط «واریزی وام، سود، واریزی
+      // متفرقه» واریز سبز است؛ پرداخت سهام و پرداخت قسط از حساب او خارج می‌شود
+      // (برداشت قرمز). نگاه مدیر همان دفتر بانک است: واریز سبز / برداشت قرمز.
       const isWithdraw = isWithdrawType(d.type);
+      const isIn = isAdmin ? !isWithdraw : isMemberDepositIn(d.type || "share");
       const extra = isAdmin
         ? d.memberName || undefined
         : d.title && d.title !== kindLabel
@@ -311,8 +320,8 @@ export default function TransactionsScreen({ me, onNavigate }: TransactionsScree
       out.push({
         id: `d-${d.id}`,
         kind: d.type,
-        direction: isWithdraw ? "out" : "in",
-        title: isWithdraw ? "برداشت" : "واریز",
+        direction: isIn ? "in" : "out",
+        title: isIn ? "واریز" : "برداشت",
         subtitleName: extra,
         amount: d.amount,
         at: d.createdAt,
@@ -373,7 +382,7 @@ export default function TransactionsScreen({ me, onNavigate }: TransactionsScree
         id: `r-${r.id}`,
         kind: r.kind === "share" ? "pending-share" : "pending-installment",
         direction: "pending",
-        title: r.kind === "share" || isAdmin ? "واریز" : "برداشت",
+        title: isAdmin ? "واریز" : "برداشت",
         subtitleName: isAdmin ? r.username : undefined,
         amount: r.amount,
         at: r.createdAt,

@@ -11,6 +11,7 @@ import {
   parseAmount,
 } from "@/lib/bank";
 import type { BankLoan, BankLoanDeposit, BankMember } from "@/lib/db";
+import ClayIcon from "@/app/components/mobile/ClayIcon";
 import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
@@ -93,6 +94,9 @@ type PaymentFormState = {
   receiptText: string;
   /** جلسه ۷۹ — شمارهٔ قسط شروع (پرداخت از یک قسط مشخص؛ ۰ = از اولین قسط پرداخت‌نشده) */
   start: number;
+  /** جلسهٔ ۹۳ — حالت «مبلغ دلخواه»: پیش‌فرض خاموش است (ثبت طبق سررسید با جمع اقساط
+   *  انتخابی) و فقط با لمس آیکون «مبلغ دلخواه» ورودی مبلغ باز می‌شود */
+  custom: boolean;
 };
 
 const RECEIPT_KIND_OPTIONS: { value: PaymentFormState["receiptKind"]; label: string }[] = [
@@ -212,6 +216,7 @@ export default function LoansTab({
       receiptKind: "none",
       receiptText: "",
       start: startNumber,
+      custom: false,
     });
   }
 
@@ -999,8 +1004,44 @@ export default function LoansTab({
 
                 {paymentForm?.loanId === loan.id && (
                   <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
-                    <h4 className="text-xs font-medium">ثبت پرداخت قسط</h4>
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-medium">ثبت پرداخت قسط</h4>
+                      {/* جلسهٔ ۹۳ (به درخواست کاربر) — پیش‌فرض ثبت طبق سررسید است (جمع اقساط
+                          انتخابی خودکار ثبت می‌شود)؛ مبلغ دلخواه فقط با لمس آیکون باز می‌شود */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPaymentForm((prev) => {
+                            if (!prev) return prev;
+                            if (!prev.custom) return { ...prev, custom: true };
+                            const covered = coveredRange(
+                              unpaidInstallments,
+                              prev.start,
+                              Math.max(1, Math.floor(parseAmount(prev.count || "1"))),
+                            );
+                            const sum = covered.reduce(
+                              (acc, inst) => acc + inst.amount,
+                              0,
+                            );
+                            return {
+                              ...prev,
+                              custom: false,
+                              amount: sum > 0 ? String(sum) : prev.amount,
+                            };
+                          })
+                        }
+                        aria-expanded={paymentForm.custom}
+                        className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] transition-colors ${
+                          paymentForm.custom
+                            ? "border-emerald-400 bg-emerald-50 font-medium text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            : "border-zinc-200 text-zinc-500 hover:border-emerald-300 hover:text-emerald-700 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-emerald-800 dark:hover:text-emerald-400"
+                        }`}
+                      >
+                        <ClayIcon name="banknote" size={15} />
+                        {paymentForm.custom ? "بستن مبلغ دلخواه" : "مبلغ دلخواه"}
+                      </button>
+                    </div>
+                    <div className={`grid gap-2 ${paymentForm.custom ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                       <label className="space-y-1 text-xs text-zinc-500">
                         تعداد قسط
                         <input
@@ -1034,17 +1075,19 @@ export default function LoansTab({
                           className={`${inputClass} w-full`}
                         />
                       </label>
-                      <label className="space-y-1 text-xs text-zinc-500">
-                        مبلغ دلخواه (تومان)
-                        <AmountInput
-                          value={paymentForm.amount}
-                          onChange={(next) =>
-                            setPaymentForm({ ...paymentForm, amount: next })
-                          }
-                          inputClass={`${inputClass} w-full`}
-                          placeholder="جمع قسط‌های انتخابی؛ قابل ویرایش"
-                        />
-                      </label>
+                      {paymentForm.custom && (
+                        <label className="space-y-1 text-xs text-zinc-500">
+                          مبلغ دلخواه (تومان)
+                          <AmountInput
+                            value={paymentForm.amount}
+                            onChange={(next) =>
+                              setPaymentForm({ ...paymentForm, amount: next })
+                            }
+                            inputClass={`${inputClass} w-full`}
+                            placeholder="جمع قسط‌های انتخابی؛ قابل ویرایش"
+                          />
+                        </label>
+                      )}
                       <label className="space-y-1 text-xs text-zinc-500">
                         تاریخ پرداخت شمسی
                         <input
@@ -1069,6 +1112,12 @@ export default function LoansTab({
                         {selectedCount > coveredInstallments.length
                           ? ` (فقط ${faNum(coveredInstallments.length)} قسط پرداخت‌نشده مانده)`
                           : " — مبلغ با تغییر تعداد قسط خودکار پر می‌شود و قابل ویرایش است"}
+                      </p>
+                    )}
+                    {!paymentForm.custom && unpaidInstallments.length > 0 && (
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        بدون مبلغ دلخواه، «ثبت پرداخت» همان جمع اقساط انتخابی را طبق
+                        سررسید ثبت می‌کند؛ برای مبلغ متفاوت «مبلغ دلخواه» را باز کنید.
                       </p>
                     )}
                     <JalaliCalendar

@@ -7,7 +7,7 @@ import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, shareDea
 import { pickReceipt } from "./bank/receiptClient";
 import AmountInput from "./bank/AmountInput";
 import StepStepper from "./bank/StepStepper";
-import { isWithdrawType } from "@/lib/deposit-types";
+import { isMemberDepositIn, isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
 import HouseLogo from "@/app/components/mobile/HouseLogo";
@@ -350,7 +350,10 @@ export default function DashboardView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [installmentSub, setInstallmentSub] = useState<"unpaid" | "paid">("unpaid");
+  /** جلسهٔ ۹۳ — گروه وام باز در نمای دو سطحیِ بخش وام عضو (پیش‌فرض: تسویه‌نشده) */
+  const [loanGroup, setLoanGroup] = useState<"active" | "settled" | "cancelled">("active");
+  /** جلسهٔ ۹۳ — وام باز‌شدهٔ سطح ۲ (هم‌زمان فقط یک وام باز است) */
+  const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState("");
   /**
    * جلسه ۳۸: ساعت مرجع برای محاسبهٔ یادآوری‌ها — بعد از mount تنظیم می‌شود تا
@@ -558,6 +561,16 @@ export default function DashboardView({
     rows.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.number - b.number);
     return rows;
   }, [loans]);
+
+  /** جلسهٔ ۹۳ — وام‌های گروه باز (تسویه‌نشده/تسویه‌شده/لغوشده) برای نمای دو سطحی وام؛
+   *  گروه‌بندی روی خودِ وام است نه قسط (به درخواست کاربر) — جدیدترین اول */
+  const memberGroupLoans = useMemo(() => {
+    const target =
+      loanGroup === "settled" ? "paid" : loanGroup === "cancelled" ? "cancelled" : "active";
+    return loans
+      .filter((l) => l.status === target)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }, [loans, loanGroup]);
 
   /** جلسه ۶۰ (ظاهر جدید خانهٔ یوزر طبق طراحی PDF کاربر): موجودی سهام = جمع
    *  واریزی‌های نوع share خود عضو — همان تعریف «موجودی سهام» جلسه ۵۴ */
@@ -1171,7 +1184,8 @@ export default function DashboardView({
                   </p>
                 )}
                 {recentActivity.map((d) => {
-                  const isUp = !isWithdrawType(d.type);
+                  // جلسهٔ ۹۳ — فلش سبز فقط برای واریزی وام/سود/متفرقه؛ پرداخت سهام قرمز است (به درخواست کاربر)
+                  const isUp = isMemberDepositIn(d.type || "share");
                   return (
                     <div key={d.id} className="flex items-center gap-3 py-3.5">
                       <span
@@ -1397,84 +1411,162 @@ export default function DashboardView({
             {/* جلسه ۳۶: بخش «تسهیلات» دو گزینه دارد — درخواست تسهیلات و اقساط */}
             <div className="flex gap-2">
               <SubTab active={loansSub === "request"} onClick={() => setLoansSub("request")} label="درخواست تسهیلات" />
-              <SubTab active={loansSub === "installments"} onClick={() => setLoansSub("installments")} label="اقساط" count={installmentRows.filter((r) => !r.paid && r.loanStatus !== "cancelled").length} />
+              <SubTab active={loansSub === "installments"} onClick={() => setLoansSub("installments")} label="وام" count={loans.length} />
             </div>
 
-            {loansSub === "installments" && (
+{loansSub === "installments" && (
               <div className="space-y-4">
-                <div className="flex gap-2">
-                  <SubTab active={installmentSub === "unpaid"} onClick={() => setInstallmentSub("unpaid")} label="تسویه‌نشده" count={installmentRows.filter((r) => !r.paid && r.loanStatus !== "cancelled").length} />
-                  <SubTab active={installmentSub === "paid"} onClick={() => setInstallmentSub("paid")} label="تسویه‌شده" count={installmentRows.filter((r) => r.paid).length} />
+                {/* جلسهٔ ۹۳ (به درخواست کاربر — «اسم بخش اقساط بشه وام، زیرمجموعه‌اش
+                    تسویه‌شده و نشده؛ وارد هر کدام که شدی اول مشخصات وام را نشون بده که
+                    با کلیک روش جزئیات کاملو ببینی») — گروه‌بندی روی خودِ وام: سطح ۱
+                    فهرست وام‌ها با مشخصات کلی، لمس هر وام = سطح ۲ جزئیات کامل */}
+                <div className="flex flex-wrap gap-2">
+                  <SubTab active={loanGroup === "active"} onClick={() => setLoanGroup("active")} label="تسویه‌نشده" count={loans.filter((l) => l.status === "active").length} />
+                  <SubTab active={loanGroup === "settled"} onClick={() => setLoanGroup("settled")} label="تسویه‌شده" count={loans.filter((l) => l.status === "paid").length} />
+                  {loans.some((l) => l.status === "cancelled") && (
+                    <SubTab active={loanGroup === "cancelled"} onClick={() => setLoanGroup("cancelled")} label="لغوشده" count={loans.filter((l) => l.status === "cancelled").length} />
+                  )}
                 </div>
                 <div className="space-y-2">
-                  {installmentRows.filter((r) => r.paid === (installmentSub === "paid")).length === 0 && (
+                  {memberGroupLoans.length === 0 && (
                     <p className="rounded-2xl border border-zinc-200 bg-white px-4 py-6 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
-                      قسطی در این دسته وجود ندارد.
+                      {loanGroup === "active"
+                        ? "وام در جریانی وجود ندارد؛ وامی که همهٔ اقساطش پرداخت شود خودکار به گروه «تسویه‌شده» می‌رود."
+                        : loanGroup === "settled"
+                          ? "وام تسویه‌شده‌ای وجود ندارد؛ با پرداخت همهٔ اقساط، وام خودکار به این گروه می‌آید."
+                          : "وام لغوشده‌ای وجود ندارد."}
                     </p>
                   )}
-                  {installmentRows
-                    .filter((r) => r.paid === (installmentSub === "paid"))
-                    .map((row) => {
-                      // جلسه ۳۸: وضعیت یادآوری هر قسط — قرمز برای معوق، کهربایی برای نزدیکِ سررسید
-                      const meta = installmentAlert.meta.get(`${row.loanId}-${row.number}`);
-                      return (
+                  {memberGroupLoans.map((loan) => {
+                    const statuses = installmentStatuses(loan);
+                    const paidCount = statuses.filter((s) => s.paid).length;
+                    const remainingSum = statuses
+                      .filter((s) => !s.paid)
+                      .reduce((acc, s) => acc + s.amount, 0);
+                    const open = selectedLoanId === loan.id;
+                    return (
                       <div
-                        key={`${row.loanId}-${row.number}`}
-                        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm ${
-                          meta?.state === "overdue"
-                            ? "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/40"
-                            : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950"
-                        }`}
+                        key={loan.id}
+                        className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
                       >
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-sm font-medium">
-                            {row.loanLabel} — قسط {row.number.toLocaleString("fa-IR")}
-                          </p>
-                          <p className="text-xs text-zinc-500">
-                            مبلغ {faMoney(row.amount)} تومان — سررسید {row.dueAt ? faDate(row.dueAt) : "—"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {row.paid ? (
-                            <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.approved}`}>
-                              پرداخت‌شده
-                            </span>
-                          ) : meta?.state === "overdue" ? (
-                            <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${STATUS_CLASS.rejected}`}>
-                              {faMoney(meta.days ?? 0)} روز از سررسید گذشته
-                            </span>
-                          ) : meta?.state === "awaiting" ? (
-                            <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
-                              در انتظار تأیید مدیر
-                            </span>
-                          ) : meta?.state === "soon" ? (
-                            <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
-                              {meta.days === 0 ? "سررسید امروز" : `${faMoney(meta.days ?? 0)} روز تا سررسید`}
-                            </span>
-                          ) : (
-                            <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
-                              پرداخت‌نشده
-                            </span>
-                          )}
-                          {!row.paid && row.loanStatus !== "cancelled" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPayModal({ loan: loans.find((l) => l.id === row.loanId)!, row });
-                                setPayAmount(String(row.amount));
-                                setPayReceipt("");
-                                setPayNote("");
-                                setError("");
-                              }}
-                              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs text-white"
-                            >
-                              پرداخت
-                            </button>
-                          )}
-                        </div>
+                        {/* سطح ۱ — مشخصات وام */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedLoanId(open ? null : loan.id);
+                            setError("");
+                          }}
+                          aria-expanded={open}
+                          className="flex w-full items-center justify-between gap-3 p-4 text-right transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <p className="text-sm font-medium">وام {faMoney(loan.principal)} تومانی</p>
+                            <p className="text-xs text-zinc-500">
+                              ثبت {faDate(loan.createdAt)} — {statuses.length.toLocaleString("fa-IR")} قسط — پرداخت‌شده {paidCount.toLocaleString("fa-IR")} از {statuses.length.toLocaleString("fa-IR")}
+                            </p>
+                          </div>
+                          <span className={`shrink-0 text-zinc-400 transition-transform ${open ? "-rotate-90" : ""}`}>
+                            <ClayIcon name="chevron-left" size={20} />
+                          </span>
+                        </button>
+                        {/* سطح ۲ — جزئیات کامل همان وام */}
+                        {open && (
+                          <div className="space-y-3 border-t border-zinc-200 p-4 dark:border-zinc-800">
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                                <p className="text-zinc-500">اصل وام</p>
+                                <p className="mt-0.5 font-semibold">{faMoney(loan.principal)} تومان</p>
+                              </div>
+                              <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                                <p className="text-zinc-500">کل بازپرداخت</p>
+                                <p className="mt-0.5 font-semibold">{faMoney(loan.totalAmount)} تومان</p>
+                              </div>
+                              <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                                <p className="text-zinc-500">مانده</p>
+                                <p className="mt-0.5 font-semibold">{faMoney(remainingSum)} تومان</p>
+                              </div>
+                              <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                                <p className="text-zinc-500">اقساط</p>
+                                <p className="mt-0.5 font-semibold">{statuses.length.toLocaleString("fa-IR")} قسط</p>
+                              </div>
+                            </div>
+                            {loan.note && <p className="text-xs leading-6 text-zinc-500">یادداشت: {loan.note}</p>}
+                            <div className="space-y-2">
+                              <h4 className="text-xs font-medium text-zinc-500">
+                                جدول اقساط ({statuses.length.toLocaleString("fa-IR")})
+                              </h4>
+                              {installmentRows.filter((r) => r.loanId === loan.id).length === 0 && (
+                                <p className="rounded-xl border border-zinc-200 px-3 py-3 text-center text-xs text-zinc-500 dark:border-zinc-800">
+                                  قسطی برای این وام ثبت نشده است.
+                                </p>
+                              )}
+                              {installmentRows
+                                .filter((r) => r.loanId === loan.id)
+                                .map((row) => {
+                                  // جلسه ۳۸: وضعیت یادآوری هر قسط — قرمز برای معوق، کهربایی برای نزدیکِ سررسید
+                                  const meta = installmentAlert.meta.get(`${row.loanId}-${row.number}`);
+                                  return (
+                                    <div
+                                      key={`${row.loanId}-${row.number}`}
+                                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm ${
+                                        meta?.state === "overdue"
+                                          ? "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/40"
+                                          : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950"
+                                      }`}
+                                    >
+                                      <div className="min-w-0 space-y-1">
+                                        <p className="text-sm font-medium">قسط {row.number.toLocaleString("fa-IR")}</p>
+                                        <p className="text-xs text-zinc-500">
+                                          مبلغ {faMoney(row.amount)} تومان — سررسید {row.dueAt ? faDate(row.dueAt) : "—"}
+                                        </p>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        {row.paid ? (
+                                          <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.approved}`}>
+                                            پرداخت‌شده
+                                          </span>
+                                        ) : meta?.state === "overdue" ? (
+                                          <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${STATUS_CLASS.rejected}`}>
+                                            {faMoney(meta.days ?? 0)} روز از سررسید گذشته
+                                          </span>
+                                        ) : meta?.state === "awaiting" ? (
+                                          <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
+                                            در انتظار تأیید مدیر
+                                          </span>
+                                        ) : meta?.state === "soon" ? (
+                                          <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
+                                            {meta.days === 0 ? "سررسید امروز" : `${faMoney(meta.days ?? 0)} روز تا سررسید`}
+                                          </span>
+                                        ) : (
+                                          <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.pending}`}>
+                                            پرداخت‌نشده
+                                          </span>
+                                        )}
+                                        {!row.paid && row.loanStatus !== "cancelled" && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setPayModal({ loan: loans.find((l) => l.id === row.loanId)!, row });
+                                              setPayAmount(String(row.amount));
+                                              setPayReceipt("");
+                                              setPayNote("");
+                                              setError("");
+                                            }}
+                                            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs text-white"
+                                          >
+                                            پرداخت
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      );
-                    })}
+                    );
+                  })}
                 </div>
               </div>
             )}

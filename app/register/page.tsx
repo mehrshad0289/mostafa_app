@@ -10,6 +10,8 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  // جلسهٔ ۹۳ — فیلد جنسیت (به درخواست کاربر)؛ در ساخت خودکار رکورد عضو استفاده می‌شود
+  const [gender, setGender] = useState<"male" | "female" | "">("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,12 +24,16 @@ export default function RegisterPage() {
       setError("رمز عبور و تکرار آن یکسان نیستند.");
       return;
     }
+    if (!gender) {
+      setError("جنسیت را انتخاب کنید.");
+      return;
+    }
     setBusy(true);
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password, fullName, phone }),
+        body: JSON.stringify({ username, password, fullName, phone, gender }),
       });
       const data = (await response.json()) as { ok?: boolean; message?: string; error?: string };
       if (!response.ok || !data.ok) {
@@ -40,6 +46,7 @@ export default function RegisterPage() {
       setConfirmPassword("");
       setFullName("");
       setPhone("");
+      setGender("");
     } catch {
       setError("ارتباط با سرور ناموفق بود.");
     } finally {
@@ -114,6 +121,37 @@ export default function RegisterPage() {
           />
         </label>
         <label className="block space-y-1 text-xs text-zinc-500">
+        {/* جلسهٔ ۹۳ — فیلد جنسیت (به درخواست کاربر): مرد/زن؛ در ساخت خودکار رکورد
+            عضو هنگام تایید ثبت‌نام استفاده می‌شود */}
+        <div className="space-y-1 text-xs text-zinc-500">
+          جنسیت
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setGender("male")}
+              aria-pressed={gender === "male"}
+              className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                gender === "male"
+                  ? "border-primary-500 bg-primary-50 font-medium text-primary-700 dark:border-primary-500 dark:bg-primary-950/40 dark:text-primary-300"
+                  : "border-zinc-200 text-zinc-500 dark:border-zinc-800"
+              }`}
+            >
+              مرد
+            </button>
+            <button
+              type="button"
+              onClick={() => setGender("female")}
+              aria-pressed={gender === "female"}
+              className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                gender === "female"
+                  ? "border-primary-500 bg-primary-50 font-medium text-primary-700 dark:border-primary-500 dark:bg-primary-950/40 dark:text-primary-300"
+                  : "border-zinc-200 text-zinc-500 dark:border-zinc-800"
+              }`}
+            >
+              زن
+            </button>
+          </div>
+        </div>
           شماره تلفن (اختیاری)
           <input
             type="tel"

@@ -47,6 +47,23 @@ export const BANK_DEPOSIT_TYPES: BankDepositType[] = [
   "withdraw_profit",
 ];
 
+/** جلسهٔ ۹۳ (به درخواست کاربر — «تنها واریزی برای یوزر واریزی وام یا سود یا
+ *  واریزی متفرقه است») — انواع واریزی که از نگاه عضو «واریز» سبز هستند: پولی که به
+ *  حساب او می‌رسد (سود بانک و واریز متفرقه)؛ واریزی وام جداگانه از رکورد وام می‌آید.
+ *  پرداخت سهام و پرداخت قسط از حساب عضو خارج می‌شود → برداشت قرمز. نگاه مدیر همان
+ *  دفتر بانک است (واریز سبز / برداشت قرمز) و تغییری نمی‌کند. */
+export const MEMBER_IN_DEPOSIT_TYPES: Set<BankDepositType> = new Set([
+  "misc",
+  "profit",
+  "loan_interest",
+]);
+
+/** جهت واریزی از نگاه عضو: فقط انواع MEMBER_IN_DEPOSIT_TYPES واریز سبز است؛
+ *  بقیهٔ واریزی‌ها (پرداخت سهام/پرداخت قسط) و همهٔ انواع withdraw_* برداشت قرمزند */
+export function isMemberDepositIn(type: BankDepositType): boolean {
+  return !isWithdrawType(type) && MEMBER_IN_DEPOSIT_TYPES.has(type);
+}
+
 export function normalizeDepositType(value: unknown): BankDepositType | null {
   return BANK_DEPOSIT_TYPES.includes(value as BankDepositType)
     ? (value as BankDepositType)
