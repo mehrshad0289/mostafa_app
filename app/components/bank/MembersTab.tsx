@@ -138,6 +138,30 @@ export default function MembersTab({
     return map;
   }, [users]);
 
+  /**
+   * جلسهٔ ۸۷ — جمع کل ستون‌های عددی جدول اعضا (ردیف tfoot پایین جدول)؛
+   * فقط وقتی محاسبات hydration آماده‌اند نمایش داده می‌شود.
+   */
+  const totals = useMemo(() => {
+    if (!hydrated) return null;
+    let credit = 0;
+    let left = 0;
+    let debt = 0;
+    let net = 0;
+    let counted = 0;
+    for (const row of filtered) {
+      if (!row.due || row.debt == null) continue;
+      const netVal = row.member.settlementNet ?? (row.due.credit - row.debt);
+      credit += row.due.credit;
+      left += row.due.left;
+      debt += row.debt;
+      net += netVal;
+      counted += 1;
+    }
+    if (counted === 0) return null;
+    return { credit, left, debt, net, counted };
+  }, [filtered, hydrated]);
+
   const detailMember = detailId
     ? (members.find((m) => m.id === detailId) ?? null)
     : null;
@@ -329,14 +353,14 @@ export default function MembersTab({
           type="button"
           onClick={() =>
             downloadCsv(
-              "اعضا",
+                "اعضا",
               [
                 "نام",
                 "تلفن",
                 "جنسیت",
                 "تعداد سهم",
                 "تاریخ عضویت",
-                "اعتبار (جمع واریزی سهام)",
+                "جمع واریزی سهام",
                 "بدهی کل",
               ],
               filtered.map(({ member }) => {
@@ -598,11 +622,11 @@ export default function MembersTab({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
-          <table className="w-full min-w-[720px] text-right text-sm">
+          <table className="w-full min-w-[760px] text-right text-sm">
             <thead className="bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-900">
               <tr>
                 <th className="px-4 py-3 font-medium">عضو</th>
-                <th className="px-4 py-3 font-medium">اعتبار (جمع واریزی سهام)</th>
+                <th className="px-4 py-3 font-medium">جمع واریزی سهام</th>
                 <th className="px-4 py-3 font-medium">مانده تعهد ماه</th>
                 <th className="px-4 py-3 font-medium">بدهی کل</th>
                 <th className="px-4 py-3 font-medium">مانده خالص</th>
@@ -674,6 +698,29 @@ export default function MembersTab({
                 );
               })}
             </tbody>
+            {/* جلسهٔ ۸۷ — ردیف جمع کل ستون‌های عددی */}
+            {totals && (
+              <tfoot>
+                <tr className="border-t-2 border-zinc-300 bg-zinc-100 text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900">
+                  <td className="px-4 py-3">
+                    جمع {faNum(totals.counted)} عضو
+                  </td>
+                  <td className="px-4 py-3">{toMoney(totals.credit)}</td>
+                  <td className="px-4 py-3">{toMoney(totals.left)}</td>
+                  <td className="px-4 py-3">{toMoney(totals.debt)}</td>
+                  <td
+                    className={`px-4 py-3 ${
+                      totals.net < 0
+                        ? "text-amber-700 dark:text-amber-400"
+                        : "text-emerald-700 dark:text-emerald-400"
+                    }`}
+                  >
+                    {toMoney(totals.net)}
+                  </td>
+                  <td className="px-4 py-3" />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   interpretStoredDate,
   jalaliParts,
@@ -174,10 +174,32 @@ export default function MemberDetail({
       0,
     );
     const debt = loansRemaining + due.left;
+    // جلسهٔ ۸۷ — تفکیک برای جدول‌های پرونده: واریزی‌های سهام / سایر واریزی‌ها /
+    // برداشت‌ها (withdraw_* از موجودی کسر می‌شوند، پس جمع‌شان جدا حساب می‌شود)
+    const shareDeposits = memberDeposits.filter(
+      (d) => (d.type || "share") === "share",
+    );
+    const otherIn = memberDeposits.filter(
+      (d) =>
+        (d.type || "share") !== "share" &&
+        !(d.type || "").startsWith("withdraw"),
+    );
+    const otherOut = memberDeposits.filter((d) =>
+      (d.type || "").startsWith("withdraw"),
+    );
+    const shareSum = shareDeposits.reduce((s, d) => s + Number(d.amount || 0), 0);
+    const otherInSum = otherIn.reduce((s, d) => s + Number(d.amount || 0), 0);
+    const otherOutSum = otherOut.reduce((s, d) => s + Number(d.amount || 0), 0);
     return {
       due,
       memberLoans,
       memberDeposits,
+      shareDeposits,
+      otherIn,
+      otherOut,
+      shareSum,
+      otherInSum,
+      otherOutSum,
       loansRemaining,
       debt,
       net: due.credit - debt,
@@ -426,29 +448,75 @@ export default function MemberDetail({
   const liveNet = parseAmount(claim) - parseAmount(debt);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-bold">پرونده مالی — {member.name}</h2>
-          <p className="mt-1 text-xs text-zinc-500">
-            {member.phone ? <span dir="ltr">{member.phone}</span> : "بدون تلفن"}
-            {" · "}
-            {faNum(member.shares)} سهم
-            {member.settled && " · تسویه‌شده"}
-          </p>
+    <div className="space-y-6">
+      {/* جلسهٔ ۸۷ — کارت پروفایل مرتب عضو: آواتار + نام + وضعیت، مشخصات با
+          عنوان واضح هر مورد، و نوار عملیات در پانویس کارت */}
+      <section className="overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 bg-gradient-to-bl from-primary-50/70 to-transparent px-5 py-5 dark:border-zinc-900 dark:from-primary-950/30 dark:to-transparent">
+          <div className="flex items-center gap-4">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-bl from-primary-700 to-primary-500 text-xl font-black text-white shadow-md shadow-primary-600/25">
+              {(member.name || "؟").trim().charAt(0)}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-lg font-bold leading-7">{member.name}</h2>
+                {member.settled ? (
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    تسویه‌شده
+                  </span>
+                ) : detail?.due.overdue ? (
+                  <span className="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
+                    عقب‌افتاده
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                    در جریان
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs text-zinc-500">
+                پروندهٔ مالی عضو فَم بانک
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onBack}
+            className={`${inputClass} bg-white dark:bg-zinc-950`}
+          >
+            بازگشت به فهرست
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className={`${inputClass} bg-white dark:bg-zinc-950`}
-        >
-          بازگشت به فهرست
-        </button>
-      </div>
-
-      {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود */}
-      {(onQuickPayShare || onEditMember || onDeleteMember || onOpenAccount) && (
-        <div className="flex flex-wrap items-center gap-2">
+        {/* مشخصات عضو — هر مورد با عنوان و مقدار جدای خودش */}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 px-5 py-4 sm:grid-cols-4">
+          <div>
+            <dt className="text-[11px] text-zinc-500">شماره تلفن</dt>
+            <dd className="mt-1 text-sm font-medium" dir="ltr">
+              {member.phone || "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-zinc-500">تعداد سهم</dt>
+            <dd className="mt-1 text-sm font-medium">
+              {faNum(member.shares)} سهم
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-zinc-500">تاریخ عضویت</dt>
+            <dd className="mt-1 text-sm font-medium">
+              {member.createdAt ? faDate(member.createdAt) : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-zinc-500">یادداشت</dt>
+            <dd className="mt-1 truncate text-sm font-medium" title={member.note}>
+              {member.note ? member.note : "—"}
+            </dd>
+          </div>
+        </dl>
+        {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود */}
+        {(onQuickPayShare || onEditMember || onDeleteMember || onOpenAccount) && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-5 py-3.5 dark:border-zinc-900">
           {onQuickPayShare && (
             <button
               type="button"
@@ -495,82 +563,104 @@ export default function MemberDetail({
               حذف عضو
             </button>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </section>
 
       {!detail ? (
         <p className="text-sm text-zinc-500">در حال محاسبه…</p>
       ) : (
         <>
-          {/* ۱ — خلاصه مالی و تسویه */}
-          <section className="rounded-2xl border border-primary-200 bg-primary-50/40 p-4 shadow-sm dark:border-primary-900 dark:bg-primary-950/30">
-            <h3 className="text-sm font-medium">۱. خلاصه مالی و تسویه</h3>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
+          {/* ۱ — خلاصهٔ مالی و تسویه — جلسهٔ ۸۷: سلول‌های مرتب با عنوان واضح */}
+          <section className="rounded-3xl border border-primary-200 bg-primary-50/40 p-5 shadow-sm dark:border-primary-900 dark:bg-primary-950/30">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
+                ۱
+              </span>
               <div>
-                {/* ردیف صریح اعتبار — فیچر اصلی نمونه */}
-                <dt className="text-[11px] text-zinc-500">
+                <h3 className="text-sm font-bold">خلاصهٔ مالی عضو</h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  اعتبار، بدهی و مانده‌ها — مبنای محاسبه: واریزی‌های سهام و وام‌های ثبت‌شده
+                </p>
+              </div>
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">
                   اعتبار (جمع واریزی سهام)
                 </dt>
-                <dd className="font-semibold">{toMoney(detail.due.credit)}</dd>
+                <dd className="mt-1 text-[15px] font-bold">
+                  {toMoney(detail.due.credit)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">طلب عضو</dt>
-                <dd>{toMoney(detail.due.credit)}</dd>
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">طلب عضو</dt>
+                <dd className="mt-1 text-[15px] font-bold">
+                  {toMoney(detail.due.credit)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">
                   بدهی عضو (مانده وام‌ها + مانده تعهد)
                 </dt>
-                <dd>{toMoney(detail.debt)}</dd>
+                <dd className="mt-1 text-[15px] font-bold">{toMoney(detail.debt)}</dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">مانده خالص</dt>
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">مانده خالص</dt>
                 <dd
-                  className={
+                  className={`mt-1 text-[15px] font-bold ${
                     detail.net < 0
                       ? "text-amber-700 dark:text-amber-400"
                       : "text-emerald-700 dark:text-emerald-400"
-                  }
+                  }`}
                 >
                   {toMoney(detail.net)}
                 </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">
                   مانده وام‌ها ({faNum(detail.memberLoans.length)} وام)
                 </dt>
-                <dd>{toMoney(detail.loansRemaining)}</dd>
+                <dd className="mt-1 text-[15px] font-bold">
+                  {toMoney(detail.loansRemaining)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">مانده تعهد ماه جاری</dt>
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">
+                  مانده تعهد ماه جاری
+                </dt>
                 <dd
-                  className={
+                  className={`mt-1 text-[15px] font-bold ${
                     detail.due.left > 0
                       ? "text-red-600 dark:text-red-400"
                       : "text-emerald-600 dark:text-emerald-400"
-                  }
+                  }`}
                 >
                   {toMoney(detail.due.left)}
                   {detail.due.overdue && (
-                    <span className="mr-1 text-red-600 dark:text-red-400">
+                    <span className="mr-1 text-xs font-medium text-red-600 dark:text-red-400">
                       · عقب‌افتاده
                     </span>
                   )}
                 </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">تعهد ماهانه</dt>
-                <dd>{toMoney(detail.due.monthlyDue)}</dd>
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">تعهد ماهانه</dt>
+                <dd className="mt-1 text-[15px] font-bold">
+                  {toMoney(detail.due.monthlyDue)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">
                   موجودی نهایی (کل واریزی − کل تعهد)
                 </dt>
-                <dd>{toMoney(detail.due.balance)}</dd>
+                <dd className="mt-1 text-[15px] font-bold">
+                  {toMoney(detail.due.balance)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-[11px] text-zinc-500">وضعیت</dt>
-                <dd>
+              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                <dt className="text-[11px] leading-5 text-zinc-500">وضعیت عضو</dt>
+                <dd className="mt-1 text-[15px] font-bold">
                   {member.settled
                     ? `تسویه‌شده${member.settledAt ? ` در ${faDate(member.settledAt)}` : ""}`
                     : "در جریان"}
@@ -710,11 +800,25 @@ export default function MemberDetail({
             )}
           </section>
 
-          {/* ۲ — وام‌های عضو با ویرایش/حذف (جلسه ۷۹) */}
-          <section className="space-y-2">
-            <h3 className="text-sm font-medium">
-              ۲. وام‌های عضو ({faNum(detail.memberLoans.length)})
-            </h3>
+          {/* ۲ — وام‌های عضو با ویرایش/حذف (جلسه ۷۹) — جلسهٔ ۸۷: کارت مرتب + جمع مانده */}
+          <section className="space-y-3 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
+                ۲
+              </span>
+              <div>
+                <h3 className="text-sm font-bold">
+                  وام‌های عضو ({faNum(detail.memberLoans.length)})
+                </h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  مانده جمع وام‌ها: {toMoney(detail.loansRemaining)}
+                  {detail.memberLoans.length > 0 &&
+                    ` — پرداخت‌شده جمع: ${toMoney(
+                      detail.memberLoans.reduce((s, l) => s + loanPaid(l), 0),
+                    )}`}
+                </p>
+              </div>
+            </div>
             {actionError && (
               <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
             )}
@@ -725,7 +829,7 @@ export default function MemberDetail({
                 {detail.memberLoans.map((loan) => (
                   <li
                     key={loan.id}
-                    className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+                    className="rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-medium">
@@ -855,148 +959,371 @@ export default function MemberDetail({
             )}
           </section>
 
-          {/* ۳ — واریزی‌های عضو (سهام و سایر تراکنش‌ها) با ویرایش/حذف (جلسه ۷۹) */}
-          <section className="space-y-2">
-            <h3 className="text-sm font-medium">
-              ۳. واریزی‌ها و تراکنش‌های عضو ({faNum(detail.memberDeposits.length)})
-            </h3>
-            {detail.memberDeposits.length === 0 ? (
-              <p className="text-sm text-zinc-500">
-                واریزی‌ای برای این عضو ثبت نشده است.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {detail.memberDeposits.map((d) => (
-                  <li
-                    key={d.id}
-                    className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">
-                          {d.title}
-                          <span className="mr-2 rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] font-normal text-zinc-500 dark:border-zinc-800">
-                            {TYPE_LABELS[d.type || "share"]}
-                          </span>
-                        </p>
-                        <p className="text-xs text-zinc-500">
-                          {d.type === "share" && d.periodKey
-                            ? `دوره ${d.periodKey} · `
-                            : ""}
-                          {faDate(d.createdAt)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold">
-                          {toMoney(Number(d.amount))}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDepositEdit({
-                              id: d.id,
-                              title: d.title,
-                              amount: String(d.amount),
-                              type: d.type || "share",
-                              periodKey: d.periodKey,
-                            })
-                          }
-                          className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
-                        >
-                          ویرایش
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingDeposit(d)}
-                          className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
-                        >
-                          حذف
-                        </button>
-                      </div>
-                    </div>
-                    {depositEdit?.id === d.id && (
-                      <form
-                        onSubmit={submitDepositEdit}
-                        className="mt-3 space-y-2 rounded-2xl border border-primary-200 bg-primary-50/50 p-3 dark:border-primary-900 dark:bg-primary-950/30"
-                      >
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <label className="space-y-1 text-xs text-zinc-500">
-                            عنوان
-                            <input
-                              value={depositEdit.title}
-                              onChange={(e) =>
-                                setDepositEdit({ ...depositEdit, title: e.target.value })
-                              }
-                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                            />
-                          </label>
-                          <label className="space-y-1 text-xs text-zinc-500">
-                            مبلغ (تومان)
-                            <AmountInput
-                              value={depositEdit.amount}
-                              onChange={(next) =>
-                                setDepositEdit({ ...depositEdit, amount: next })
-                              }
-                              inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                            />
-                          </label>
-                          <label className="space-y-1 text-xs text-zinc-500">
-                            نوع تراکنش
-                            <select
-                              value={depositEdit.type}
-                              onChange={(e) =>
-                                setDepositEdit({
-                                  ...depositEdit,
-                                  type: e.target.value as BankDeposit["type"],
-                                })
-                              }
-                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                            >
-                              {BANK_DEPOSIT_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                  {TYPE_LABELS[t]}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          {depositEdit.type === "share" && (
-                            <label className="space-y-1 text-xs text-zinc-500">
-                              دوره سهام (مثل ۱۴۰۵-۰۹)
-                              <input
-                                value={depositEdit.periodKey}
-                                onChange={(e) =>
-                                  setDepositEdit({
-                                    ...depositEdit,
-                                    periodKey: e.target.value,
-                                  })
-                                }
-                                className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                              />
-                            </label>
-                          )}
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="submit"
-                            disabled={busy}
-                            className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
-                          >
-                            ذخیره
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDepositEdit(null)}
-                            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-                          >
-                            انصراف
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
+          {/* ۳ — واریزی‌ها و تراکنش‌های عضو — جلسهٔ ۸۷: جدول مرتب با جمع‌ها */}
+          <section className="space-y-4 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
+                ۳
+              </span>
+              <div>
+                <h3 className="text-sm font-bold">واریزی‌ها و تراکنش‌های عضو</h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  واریزی‌های سهام دوره‌به‌دوره با جمع کل؛ سایر تراکنش‌ها و برداشت‌ها در جدول دوم
+                </p>
+              </div>
+            </div>
+            {actionError && (
+              <p className="text-sm text-red-600 dark:text-red-400">{actionError}</p>
             )}
+
+            {/* جدول واریزی‌های سهام — هر ردیف یک دوره با مبلغ و تاریخ */}
+            <div>
+              <h4 className="mb-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                واریزی‌های سهام ({faNum(detail.shareDeposits.length)} ردیف)
+              </h4>
+              {detail.shareDeposits.length === 0 ? (
+                <p className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs leading-6 text-zinc-500 dark:bg-zinc-900/60">
+                  هنوز واریزی سهامی برای این عضو ثبت نشده است.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                  <table className="w-full min-w-[560px] text-right text-sm">
+                    <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">دوره</th>
+                        <th className="px-4 py-2.5 font-medium">عنوان</th>
+                        <th className="px-4 py-2.5 font-medium">مبلغ (تومان)</th>
+                        <th className="px-4 py-2.5 font-medium">تاریخ</th>
+                        <th className="px-4 py-2.5 font-medium">عملیات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.shareDeposits.map((d) => (
+                        <Fragment key={d.id}>
+                          <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                            <td className="px-4 py-2.5 text-xs font-medium">
+                              {d.periodKey ? d.periodKey : "—"}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs">{d.title}</td>
+                            <td className="px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                              {toMoney(Number(d.amount))}
+                            </td>
+                            <td className="px-4 py-2.5 text-xs text-zinc-500">
+                              {faDate(d.createdAt)}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDepositEdit({
+                                      id: d.id,
+                                      title: d.title,
+                                      amount: String(d.amount),
+                                      type: d.type || "share",
+                                      periodKey: d.periodKey,
+                                    })
+                                  }
+                                  className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                                >
+                                  ویرایش
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingDeposit(d)}
+                                  className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                                >
+                                  حذف
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {depositEdit?.id === d.id && (
+                            <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                              <td colSpan={5} className="bg-primary-50/60 px-4 py-4 dark:bg-primary-950/30">
+                                <form
+                                  onSubmit={submitDepositEdit}
+                                  className="space-y-2"
+                                >
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <label className="space-y-1 text-xs text-zinc-500">
+                                      عنوان
+                                      <input
+                                        value={depositEdit.title}
+                                        onChange={(e) =>
+                                          setDepositEdit({ ...depositEdit, title: e.target.value })
+                                        }
+                                        className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                      />
+                                    </label>
+                                    <label className="space-y-1 text-xs text-zinc-500">
+                                      مبلغ (تومان)
+                                      <AmountInput
+                                        value={depositEdit.amount}
+                                        onChange={(next) =>
+                                          setDepositEdit({ ...depositEdit, amount: next })
+                                        }
+                                        inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                      />
+                                    </label>
+                                    <label className="space-y-1 text-xs text-zinc-500">
+                                      نوع تراکنش
+                                      <select
+                                        value={depositEdit.type}
+                                        onChange={(e) =>
+                                          setDepositEdit({
+                                            ...depositEdit,
+                                            type: e.target.value as BankDeposit["type"],
+                                          })
+                                        }
+                                        className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                      >
+                                        {BANK_DEPOSIT_TYPES.map((t) => (
+                                          <option key={t} value={t}>
+                                            {TYPE_LABELS[t]}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </label>
+                                    {depositEdit.type === "share" && (
+                                      <label className="space-y-1 text-xs text-zinc-500">
+                                        دوره سهام (مثل ۱۴۰۵-۰۹)
+                                        <input
+                                          value={depositEdit.periodKey}
+                                          onChange={(e) =>
+                                            setDepositEdit({
+                                              ...depositEdit,
+                                              periodKey: e.target.value,
+                                            })
+                                          }
+                                          className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                        />
+                                      </label>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-2">
+                                    <button
+                                      type="submit"
+                                      disabled={busy}
+                                      className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                                    >
+                                      ذخیره
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDepositEdit(null)}
+                                      className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                                    >
+                                      انصراف
+                                    </button>
+                                  </div>
+                                </form>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-zinc-300 bg-zinc-50 text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900">
+                        <td colSpan={2}>جمع واریزی سهام</td>
+                        <td>{toMoney(detail.shareSum)}</td>
+                        <td colSpan={2} />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* جدول سایر تراکنش‌ها — واریزی‌های غیرسهام + برداشت‌ها با جمع جدا */}
+            {(() => {
+              const otherRows = detail.memberDeposits.filter(
+                (d) => (d.type || "share") !== "share",
+              );
+              return (
+                <div>
+                  <h4 className="mb-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                    سایر تراکنش‌ها ({faNum(otherRows.length)} ردیف)
+                  </h4>
+                  {otherRows.length === 0 ? (
+                    <p className="rounded-2xl bg-zinc-50 px-4 py-3 text-xs leading-6 text-zinc-500 dark:bg-zinc-900/60">
+                      واریزی یا برداشت دیگری (سود، قسط، متفرقه و…) ثبت نشده است.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                      <table className="w-full min-w-[560px] text-right text-sm">
+                        <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                          <tr>
+                            <th className="px-4 py-2.5 font-medium">عنوان</th>
+                            <th className="px-4 py-2.5 font-medium">نوع</th>
+                            <th className="px-4 py-2.5 font-medium">مبلغ (تومان)</th>
+                            <th className="px-4 py-2.5 font-medium">تاریخ</th>
+                            <th className="px-4 py-2.5 font-medium">عملیات</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {otherRows.map((d) => {
+                            const out = (d.type || "").startsWith("withdraw");
+                            return (
+                              <Fragment key={d.id}>
+                                <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                                  <td className="px-4 py-2.5 text-xs">{d.title}</td>
+                                  <td className="px-4 py-2.5">
+                                    <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">
+                                      {TYPE_LABELS[d.type || "share"]}
+                                    </span>
+                                  </td>
+                                  <td
+                                    className={`px-4 py-2.5 text-xs font-semibold ${
+                                      out
+                                        ? "text-red-600 dark:text-red-400"
+                                        : "text-emerald-700 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    {out ? "−" : ""}
+                                    {toMoney(Number(d.amount))}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-xs text-zinc-500">
+                                    {faDate(d.createdAt)}
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <div className="flex gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setDepositEdit({
+                                            id: d.id,
+                                            title: d.title,
+                                            amount: String(d.amount),
+                                            type: d.type || "share",
+                                            periodKey: d.periodKey,
+                                          })
+                                        }
+                                        className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                                      >
+                                        ویرایش
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeletingDeposit(d)}
+                                        className="rounded-xl border border-red-200 px-3 py-1.5 text-xs text-red-600 transition-colors hover:border-red-400 dark:border-red-900 dark:text-red-400"
+                                      >
+                                        حذف
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                                {depositEdit?.id === d.id && (
+                                  <tr className="border-t border-zinc-200 dark:border-zinc-800">
+                                    <td colSpan={5} className="bg-primary-50/60 px-4 py-4 dark:bg-primary-950/30">
+                                      <form
+                                        onSubmit={submitDepositEdit}
+                                        className="space-y-2"
+                                      >
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                          <label className="space-y-1 text-xs text-zinc-500">
+                                            عنوان
+                                            <input
+                                              value={depositEdit.title}
+                                              onChange={(e) =>
+                                                setDepositEdit({ ...depositEdit, title: e.target.value })
+                                              }
+                                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                            />
+                                          </label>
+                                          <label className="space-y-1 text-xs text-zinc-500">
+                                            مبلغ (تومان)
+                                            <AmountInput
+                                              value={depositEdit.amount}
+                                              onChange={(next) =>
+                                                setDepositEdit({ ...depositEdit, amount: next })
+                                              }
+                                              inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                            />
+                                          </label>
+                                          <label className="space-y-1 text-xs text-zinc-500">
+                                            نوع تراکنش
+                                            <select
+                                              value={depositEdit.type}
+                                              onChange={(e) =>
+                                                setDepositEdit({
+                                                  ...depositEdit,
+                                                  type: e.target.value as BankDeposit["type"],
+                                                })
+                                              }
+                                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                            >
+                                              {BANK_DEPOSIT_TYPES.map((t) => (
+                                                <option key={t} value={t}>
+                                                  {TYPE_LABELS[t]}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </label>
+                                          {depositEdit.type === "share" && (
+                                            <label className="space-y-1 text-xs text-zinc-500">
+                                              دوره سهام (مثل ۱۴۰۵-۰۹)
+                                              <input
+                                                value={depositEdit.periodKey}
+                                                onChange={(e) =>
+                                                  setDepositEdit({
+                                                    ...depositEdit,
+                                                    periodKey: e.target.value,
+                                                  })
+                                                }
+                                                className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                                              />
+                                            </label>
+                                          )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                          <button
+                                            type="submit"
+                                            disabled={busy}
+                                            className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500"
+                                          >
+                                            ذخیره
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setDepositEdit(null)}
+                                            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+                                          >
+                                            انصراف
+                                          </button>
+                                        </div>
+                                      </form>
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot className="text-xs font-bold">
+                          <tr className="border-t-2 border-zinc-300 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+                            <td colSpan={2}>جمع سایر واریزی‌ها</td>
+                            <td className="text-emerald-700 dark:text-emerald-400">
+                              {toMoney(detail.otherInSum)}
+                            </td>
+                            <td colSpan={2} />
+                          </tr>
+                          <tr className="border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+                            <td colSpan={2}>جمع برداشت‌ها</td>
+                            <td className="text-red-600 dark:text-red-400">
+                              −{toMoney(detail.otherOutSum)}
+                            </td>
+                            <td colSpan={2} />
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {deletingDeposit && (
               <div className="rounded-2xl border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/40">
                 <p>
@@ -1024,22 +1351,28 @@ export default function MemberDetail({
             )}
           </section>
 
-          {/* ۴ — سوابق ثبت‌شدهٔ عضو (جلسه ۷۹) — ثبت دستی مدیر در همهٔ زمینه‌ها */}
-          <section className="space-y-3">
-            <h3 className="text-sm font-medium">
-              ۴. سوابق ثبت‌شده ({faNum(history.length)})
-            </h3>
-            <p className="text-xs text-zinc-500">
-              رکوردهای دستی مدیر دربارهٔ این عضو — سهام، وام، تسویه و سایر رویدادها.
-              تراکنش‌های سیستمی (واریزی‌ها و پرداخت‌ها) در بخش‌های بالا و رکوردهای
-              دستی این‌جا جمع می‌شوند.
-            </p>
+          {/* ۴ — سوابق ثبت‌شدهٔ عضو (جلسه ۷۹) — جلسهٔ ۸۷: کارت مرتب با عنوان واضح */}
+          <section className="space-y-3 rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-600 text-xs font-bold text-white">
+                ۴
+              </span>
+              <div>
+                <h3 className="text-sm font-bold">
+                  سوابق ثبت‌شده ({faNum(history.length)})
+                </h3>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  رکوردهای دستی مدیر — رویدادهای سهام، وام، تسویه و سایر؛
+                  تراکنش‌های سیستمی در بخش‌های بالا دیده می‌شوند
+                </p>
+              </div>
+            </div>
             {historyError && (
               <p className="text-sm text-red-600 dark:text-red-400">{historyError}</p>
             )}
             <form
               onSubmit={submitHistory}
-              className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+              className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
             >
               <h4 className="text-xs font-medium">ثبت رکورد جدید</h4>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -1153,7 +1486,7 @@ export default function MemberDetail({
                 {history.map((entry) => (
                   <li
                     key={entry.id}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-zinc-200/80 bg-zinc-50/60 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
                   >
                     <div className="space-y-1">
                       <p className="text-sm font-medium">
