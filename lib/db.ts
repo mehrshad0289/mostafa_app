@@ -63,6 +63,23 @@ export type LoanPayoutAccount = {
   submittedAt: string;
 };
 
+/** پیوست واریز وام — عکس (هر فرمت) یا متن (جلسه ۸۲) */
+export type BankLoanDepositAttachment =
+  | { kind: "image"; data: string; name?: string }
+  | { kind: "text"; data: string };
+
+/** رکورد واریز وجه وام — مدیر در استپ «ثبت واریز» ویزارد ثبت وام ثبت می‌کند (جلسه ۸۲) */
+export type BankLoanDeposit = {
+  /** روز واریز به‌صورت شمسی «۱۴۰۵/۰۹/۰۵» */
+  day: string;
+  /** پیوست عکس یا متن — اختیاری */
+  attachment?: BankLoanDepositAttachment;
+  /** یادداشت اختیاری واریز */
+  note: string;
+  /** زمان ثبت رکورد به‌صورت ISO */
+  registeredAt: string;
+};
+
 export type BankSettings = {
   amountPerShare: number;
   depositTitles: string[];
@@ -76,6 +93,8 @@ export type BankSettings = {
   messages: BankMessages;
   /** سوابق دستی هر عضو — کلید = شناسه عضو (جلسه ۷۹) */
   memberHistory: Record<string, BankMemberHistoryEntry[]>;
+  /** رکورد واریز هر وام — کلید = شناسه وام؛ در jsonb تنظیمات بدون مایگریشن (جلسه ۸۲) */
+  loanDeposits: Record<string, BankLoanDeposit>;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -149,6 +168,8 @@ export type BankLoanPayment = {
   note: string;
   /** عکس رسید به‌صورت data URL — اختیاری (جلسه ۷۹: پرداخت مدیر و پرداخت تأییدشدهٔ عضو) */
   receipt?: string;
+  /** متن رسید — اختیاری (جلسه ۸۲: پیوست تصویر یا متن روی هر پرداخت) */
+  receiptText?: string;
 };
 
 /** یک رکورد سوابق دستی عضو — مدیر ثبت می‌کند (جلسه ۷۹) */
@@ -212,6 +233,7 @@ export const DEFAULT_BANK: BankDatabase = {
     memberNotifCursors: {},
     messages: { fromAdmin: [], fromMembers: [] },
     memberHistory: {},
+    loanDeposits: {},
   },
   members: [],
   deposits: [],
@@ -440,6 +462,9 @@ const MESSAGES_MARKER = "__messages_v1";
 /** سوابق دستی اعضا — در همان ستون jsonb تنظیمات پک می‌شود (جلسه ۷۹) */
 const MEMBER_HISTORY_MARKER = "__member_history_v1";
 
+/** رکوردهای واریز وام‌ها — همان الگوی jsonb تنظیمات (جلسه ۸۲) */
+const LOAN_DEPOSITS_MARKER = "__loan_deposits_v1";
+
 function packSettingsRow(s: BankSettings): Row {
   return {
     id: 1,
@@ -451,6 +476,7 @@ function packSettingsRow(s: BankSettings): Row {
       { [MEMBER_NOTIF_MARKER]: s.memberNotifCursors ?? {} },
       { [MESSAGES_MARKER]: s.messages ?? { fromAdmin: [], fromMembers: [] } },
       { [MEMBER_HISTORY_MARKER]: s.memberHistory ?? {} },
+      { [LOAN_DEPOSITS_MARKER]: s.loanDeposits ?? {} },
     ],
     duplicate_warning: s.duplicateWarning === true,
   };
@@ -529,6 +555,41 @@ function normalizeMemberHistory(value: unknown): Record<string, BankMemberHistor
   return out;
 }
 
+/** نرمال‌سازی یک رکورد واریز وام — روز شمسی معتبر، پیوست عکس (image/*) یا متن (جلسه ۸۲) */
+function normalizeLoanDeposit(value: unknown): BankLoanDeposit | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const p = value as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" ? v.trim().slice(0, max) : "";
+  const day = text(p.day, 40);
+  if (!day || !jalaliToDate(day)) return null;
+  const note = text(p.note, 500);
+  const registeredAt = text(p.registeredAt, 40) || new Date().toISOString();
+  const rawAtt = p.attachment;
+  let attachment: BankLoanDepositAttachment | undefined;
+  if (rawAtt && typeof rawAtt === "object" && !Array.isArray(rawAtt)) {
+    const a = rawAtt as Record<string, unknown>;
+    if (a.kind === "image" && typeof a.data === "string" && a.data.startsWith("data:image/")) {
+      if (a.data.length > RECEIPT_MAX_CHARS) return null;
+      attachment = { kind: "image", data: a.data, name: text(a.name, 120) || undefined };
+    } else if (a.kind === "text" && typeof a.data === "string" && a.data.trim()) {
+      attachment = { kind: "text", data: a.data.trim().slice(0, 4000) };
+    }
+  }
+  return { day, attachment, note, registeredAt };
+}
+
+/** نرمال‌سازی رکوردهای واریز همه وام‌ها — { شناسه وام: رکورد واریز } */
+function normalizeLoanDeposits(value: unknown): Record<string, BankLoanDeposit> {
+  const out: Record<string, BankLoanDeposit> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    const normalized = normalizeLoanDeposit(raw);
+    if (normalized) out[key] = normalized;
+  }
+  return out;
+}
+
 function unpackSettingsRow(r: Row): BankSettings {
   const rawTitles = Array.isArray(r.deposit_titles) ? r.deposit_titles : [];
   const titles: string[] = [];
@@ -540,6 +601,7 @@ function unpackSettingsRow(r: Row): BankSettings {
   let memberNotifCursors: Record<string, string> = {};
   let messages: BankMessages = { fromAdmin: [], fromMembers: [] };
   let memberHistory: Record<string, BankMemberHistoryEntry[]> = {};
+  let loanDeposits: Record<string, BankLoanDeposit> = {};
   for (const el of rawTitles) {
     if (
       el &&
@@ -584,6 +646,15 @@ function unpackSettingsRow(r: Row): BankSettings {
       memberHistory = normalizeMemberHistory(
         (el as Record<string, unknown>)[MEMBER_HISTORY_MARKER],
       );
+    } else if (
+      el &&
+      typeof el === "object" &&
+      !Array.isArray(el) &&
+      LOAN_DEPOSITS_MARKER in (el as Record<string, unknown>)
+    ) {
+      loanDeposits = normalizeLoanDeposits(
+        (el as Record<string, unknown>)[LOAN_DEPOSITS_MARKER],
+      );
     } else if (typeof el === "string" && el.trim().length > 0) {
       titles.push(el);
     }
@@ -597,6 +668,7 @@ function unpackSettingsRow(r: Row): BankSettings {
     memberNotifCursors,
     messages,
     memberHistory,
+    loanDeposits,
   };
 }
 
@@ -1581,6 +1653,12 @@ export async function createBankLoan(input: {
   scheduleMode: "auto" | "manual";
   manualText?: string;
   note?: string;
+  /** جلسه ۸۲ — ثبت واریز در استپ آخر ویزارد: روز واریز + پیوست عکس/متن + یادداشت */
+  deposit?: {
+    day: string;
+    attachment?: { kind: "image"; data: string; name?: string } | { kind: "text"; data: string };
+    note?: string;
+  };
 }): Promise<BankLoan> {
   const db = await readDb();
   const member = db.bank.members.find((m) => m.id === input.memberId);
@@ -1599,6 +1677,16 @@ export async function createBankLoan(input: {
     mode: input.scheduleMode,
     manualText: input.manualText,
   });
+  // جلسه ۸۲ — اعتبارسنجی رکورد واریز پیش از ساختن وام؛ خطا یعنی وامی ثبت نمی‌شود
+  const deposit = normalizeLoanDeposit({
+    day: input.deposit?.day ?? "",
+    attachment: input.deposit?.attachment,
+    note: input.deposit?.note ?? "",
+    registeredAt: new Date().toISOString(),
+  });
+  if (input.deposit && !deposit) {
+    throw new Error("رکورد واریز معتبر نیست؛ روز واریز را شمسی (۱۴۰۵/۰۹/۰۵) وارد کنید و پیوست را درست انتخاب کنید.");
+  }
   const loan: BankLoan = {
     id: bankUid(),
     memberId: member.id,
@@ -1616,15 +1704,58 @@ export async function createBankLoan(input: {
     createdAt: new Date().toISOString(),
   };
   db.bank.loans.unshift(loan);
+  if (!db.bank.settings.loanDeposits) db.bank.settings.loanDeposits = {};
+  if (deposit) {
+    db.bank.settings.loanDeposits[loan.id] = deposit;
+  }
   addAudit(
     db.bank,
     "ثبت",
     "وام",
     loan.id,
-    `وام ${faAmount(input.principal)} تومانی برای عضو «${member.name}» با ${input.installmentCount} قسط و کل بازپرداخت ${faAmount(totalAmount)} تومان ثبت شد.`,
+    `وام ${faAmount(input.principal)} تومانی برای عضو «${member.name}» با ${input.installmentCount} قسط و کل بازپرداخت ${faAmount(totalAmount)} تومان ثبت شد.${
+      deposit ? ` روز واریز: ${deposit.day}${deposit.attachment ? ` با پیوست ${deposit.attachment.kind === "image" ? "عکس" : "متن"}` : ""}.` : ""
+    }`,
   );
   await writeDb(db);
   return loan;
+}
+
+/** ثبت/ویرایش رکورد واریز یک وام موجود — همان قواعد استپ «ثبت واریز» ویزارد (جلسه ۸۲) */
+export async function setBankLoanDeposit(
+  loanId: string,
+  input: {
+    day: string;
+    attachment?: { kind: "image"; data: string; name?: string } | { kind: "text"; data: string };
+    note?: string;
+  },
+): Promise<BankLoanDeposit | null> {
+  const db = await readDb();
+  const loan = db.bank.loans.find((l) => l.id === loanId);
+  if (!loan) {
+    return null;
+  }
+  const deposit = normalizeLoanDeposit({
+    day: input.day ?? "",
+    attachment: input.attachment,
+    note: input.note ?? "",
+    registeredAt: new Date().toISOString(),
+  });
+  if (!deposit) {
+    throw new Error("رکورد واریز معتبر نیست؛ روز واریز را شمسی (۱۴۰۵/۰۹/۰۵) وارد کنید و پیوست را درست انتخاب کنید.");
+  }
+  if (!db.bank.settings.loanDeposits) db.bank.settings.loanDeposits = {};
+  const isEdit = Boolean(db.bank.settings.loanDeposits[loanId]);
+  db.bank.settings.loanDeposits[loanId] = deposit;
+  addAudit(
+    db.bank,
+    isEdit ? "ویرایش" : "ثبت",
+    "واریز وام",
+    loanId,
+    `رکورد واریز وام عضو «${loan.memberName}» ${isEdit ? "ویرایش" : "ثبت"} شد (روز واریز ${deposit.day}${deposit.attachment ? `، پیوست ${deposit.attachment.kind === "image" ? "عکس" : "متن"}` : ""}).`,
+  );
+  await writeDb(db);
+  return deposit;
 }
 
 export type BankLoanPatch = {
@@ -1708,6 +1839,10 @@ export async function deleteBankLoan(id: string): Promise<BankLoan | null> {
     return null;
   }
   const [removed] = db.bank.loans.splice(index, 1);
+  // جلسه ۸۲ — رکورد واریز وام حذف‌شده هم پاک می‌شود تا تنظیمات انباشته نشود
+  if (db.bank.settings.loanDeposits && db.bank.settings.loanDeposits[id]) {
+    delete db.bank.settings.loanDeposits[id];
+  }
   addAudit(
     db.bank,
     "حذف",
@@ -1719,9 +1854,20 @@ export async function deleteBankLoan(id: string): Promise<BankLoan | null> {
   return removed;
 }
 
+/** سقف متن رسید/پیوست متنی — متن تا ۴۰۰۰ نویسه پذیرفته می‌شود (جلسه ۸۲) */
+export const RECEIPT_TEXT_MAX_CHARS = 4000;
+
+function assertReceiptText(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  if (trimmed.length > RECEIPT_TEXT_MAX_CHARS) {
+    throw new Error("متن رسید خیلی طولانی است (حداکثر ۴۰۰۰ نویسه).");
+  }
+}
+
 export async function addBankLoanPayment(
   loanId: string,
-  input: { amount: number; paidAt: string; note?: string; receipt?: string },
+  input: { amount: number; paidAt: string; note?: string; receipt?: string; receiptText?: string },
 ): Promise<{ payment: BankLoanPayment; loan: BankLoan } | null> {
   const db = await readDb();
   const loan = db.bank.loans.find((l) => l.id === loanId);
@@ -1732,12 +1878,17 @@ export async function addBankLoanPayment(
   if (input.receipt) {
     assertReceipt(input.receipt);
   }
+  // جلسه ۸۲ — پیوست متنی اختیاری؛ عکس و متن می‌توانند هم‌زمان یا جدا باشند
+  if (input.receiptText) {
+    assertReceiptText(input.receiptText);
+  }
   const payment: BankLoanPayment = {
     id: bankUid(),
     amount: input.amount,
     paidAt: input.paidAt,
     note: input.note?.trim() ?? "",
     ...(input.receipt ? { receipt: input.receipt } : {}),
+    ...(input.receiptText ? { receiptText: input.receiptText.trim() } : {}),
   };
   loan.payments.push(payment);
   const remaining = loanRemaining(loan);
@@ -1961,6 +2112,8 @@ export async function restoreBank(input: BankDatabase): Promise<BankDatabase> {
   db.bank = { ...input };
   // پشتیبان‌های قدیمی فیلد memberHistory (جلسه ۷۹) را ندارند — پیش‌فرض امن
   if (!db.bank.settings.memberHistory) db.bank.settings.memberHistory = {};
+  // پشتیبان‌های قدیمی فیلد loanDeposits (جلسه ۸۲) را ندارند — پیش‌فرض امن
+  if (!db.bank.settings.loanDeposits) db.bank.settings.loanDeposits = {};
   addAudit(
     db.bank,
     "بازیابی پشتیبان",

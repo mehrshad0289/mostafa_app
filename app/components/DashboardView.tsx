@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter } from "next/navigation";
 import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, shareDeadlineState } from "@/lib/bank";
 import { pickReceipt } from "./bank/receiptClient";
+import StepStepper from "./bank/StepStepper";
 import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import MemberBell from "@/app/components/mobile/MemberBell";
@@ -288,6 +289,8 @@ export default function DashboardView({
   const [loansSub, setLoansSub] = useState<"request" | "installments">(
     initialTab === "loans-installments" ? "installments" : "request",
   );
+  /** جلسه ۸۲ — درخواست تسهیلات استپ‌به‌استپ: مبلغ → ماه → توضیحات (نشانگر بالا) */
+  const [loanReqStep, setLoanReqStep] = useState(0);
   /** جلسه ۵۴ — حالت مستقل: پشتهٔ تب‌های قبلی برای دکمهٔ برگشت گوشی */
   const [tabSnapshots, setTabSnapshots] = useState<{ tab: DashboardTab }[]>([]);
   /** جلسه ۵۴ — هشدار «برای خروج دوباره برگشت را بزنید» (فقط حالت مستقل) */
@@ -846,6 +849,7 @@ export default function DashboardView({
       setLoanAmount("");
       setLoanMonths("");
       setLoanReason("");
+      setLoanReqStep(0);
       setNotice("درخواست تسهیلات ثبت شد و در انتظار بررسی مدیر است.");
       await load();
     } catch {
@@ -1462,30 +1466,112 @@ export default function DashboardView({
               <div className="space-y-4">
                 <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
                   <h3 className="mb-3 text-sm font-medium">درخواست تسهیلات جدید</h3>
+                  {/* جلسه ۸۲ — ثبت درخواست استپ‌به‌استپ با نشانگر آیکون‌دار بالای هر مرحله:
+                      مبلغ → ماه → توضیحات؛ هم در وب (/dashboard) و هم در پوستهٔ موبایل اپ */}
                   <form onSubmit={submitLoanRequest} className="space-y-3">
-                    <label className="block space-y-1 text-xs text-zinc-500">
-                      مبلغ درخواستی (تومان)
-                      <input value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} className={inputClass} required />
-                    </label>
-                    <label className="block space-y-1 text-xs text-zinc-500">
-                      مدت بازپرداخت (ماه)
-                      <input
-                        type="number"
-                        min={1}
-                        max={60}
-                        value={loanMonths}
-                        onChange={(e) => setLoanMonths(e.target.value)}
-                        className={inputClass}
-                        required
-                      />
-                    </label>
-                    <label className="block space-y-1 text-xs text-zinc-500">
-                      توضیحات یا دلیل درخواست
-                      <textarea value={loanReason} onChange={(e) => setLoanReason(e.target.value)} rows={3} className={inputClass} />
-                    </label>
-                    <button type="submit" disabled={busy || !member} className={`${btnPrimary} w-full`}>
-                      {busy ? "در حال ارسال…" : "ارسال درخواست"}
-                    </button>
+                    <StepStepper
+                      steps={[
+                        { icon: "💵", label: "مبلغ" },
+                        { icon: "🗓️", label: "ماه" },
+                        { icon: "📝", label: "توضیحات" },
+                      ]}
+                      current={loanReqStep}
+                      onStepClick={(i) => {
+                        setError("");
+                        setLoanReqStep(i);
+                      }}
+                    />
+                    {loanReqStep === 0 && (
+                      <div className="space-y-1 text-xs text-zinc-500">
+                        <span className="mr-1">💵</span>
+                        <label className="block space-y-1">
+                          مبلغ درخواستی (تومان)
+                          <input value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} className={inputClass} required />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError("");
+                            if (!(parseAmount(loanAmount) > 0)) {
+                              setError("مبلغ درخواستی را وارد کنید.");
+                              return;
+                            }
+                            setLoanReqStep(1);
+                          }}
+                          className={`${btnPrimary} w-full sm:w-auto`}
+                        >
+                          مرحلهٔ بعد — مدت بازپرداخت
+                        </button>
+                      </div>
+                    )}
+                    {loanReqStep === 1 && (
+                      <div className="space-y-1 text-xs text-zinc-500">
+                        <span className="mr-1">🗓️</span>
+                        <label className="block space-y-1">
+                          مدت بازپرداخت (ماه)
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            value={loanMonths}
+                            onChange={(e) => setLoanMonths(e.target.value)}
+                            className={inputClass}
+                            required
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError("");
+                            const months = Math.floor(parseAmount(loanMonths));
+                            if (!(months > 0)) {
+                              setError("مدت بازپرداخت را به ماه وارد کنید.");
+                              return;
+                            }
+                            setLoanReqStep(2);
+                          }}
+                          className={`${btnPrimary} w-full sm:w-auto`}
+                        >
+                          مرحلهٔ بعد — توضیحات و ارسال
+                        </button>
+                      </div>
+                    )}
+                    {loanReqStep === 2 && (
+                      <div className="space-y-1 text-xs text-zinc-500">
+                        <span className="mr-1">📝</span>
+                        <label className="block space-y-1">
+                          توضیحات یا دلیل درخواست
+                          <textarea value={loanReason} onChange={(e) => setLoanReason(e.target.value)} rows={3} className={inputClass} />
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={busy || !member}
+                          className={`${btnPrimary} w-full sm:w-auto`}
+                        >
+                          {busy ? "در حال ارسال…" : "ارسال نهایی درخواست"}
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      {loanReqStep > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError("");
+                            setLoanReqStep(loanReqStep - 1);
+                          }}
+                          className="rounded-xl border border-zinc-200 px-4 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:text-zinc-300"
+                        >
+                          مرحلهٔ قبل
+                        </button>
+                      )}
+                      {loanReqStep === 2 && (
+                        <p className="text-[11px] text-zinc-500">
+                          پس از ارسال، مدیر درخواست شما را بررسی و ویرایش می‌کند؛ وام
+                          نهایی با تأیید او ثبت می‌شود.
+                        </p>
+                      )}
+                    </div>
                   </form>
                 </div>
                 <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">

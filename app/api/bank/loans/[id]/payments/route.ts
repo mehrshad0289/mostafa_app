@@ -15,6 +15,7 @@ export async function POST(request: Request, context: RouteContext) {
     paidAt?: string;
     note?: string;
     receipt?: string;
+    receiptText?: string;
   };
 
   const amount = Number(body.amount);
@@ -27,6 +28,8 @@ export async function POST(request: Request, context: RouteContext) {
 
   // جلسه ۷۹ — رسید عکس‌دار اختیاری برای پرداخت مستقیم مدیر (data URL با سقف حدود ۲ مگابایت)
   const receipt = typeof body.receipt === "string" ? body.receipt : "";
+  // جلسه ۸۲ — پیوست متنی اختیاری (متن رسید تا ۴۰۰۰ نویسه)؛ کنار یا به‌جای عکس
+  const receiptText = typeof body.receiptText === "string" ? body.receiptText : "";
 
   let paidAt = new Date().toISOString();
   if (body.paidAt?.trim()) {
@@ -58,6 +61,7 @@ export async function POST(request: Request, context: RouteContext) {
       paidAt,
       note: body.note,
       receipt,
+      receiptText,
     });
   } catch (error) {
     return Response.json(

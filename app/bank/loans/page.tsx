@@ -10,7 +10,7 @@ import { useBankData } from "@/app/components/bank/useBankData";
  * ناوبری بین بخش‌ها از منوی پنل مدیریت است، مثل «مدیریت کاربران».
  */
 export default function BankLoansPage() {
-  const { members, loans, loading, error, load } = useBankData();
+  const { members, loans, settings, loading, error, load } = useBankData();
 
   return (
     <AdminShell>
@@ -21,7 +21,12 @@ export default function BankLoansPage() {
         loading={loading}
         error={error}
       >
-        <LoansTab members={members} loans={loans} onRefresh={load} />
+        <LoansTab
+          members={members}
+          loans={loans}
+          loanDeposits={settings?.loanDeposits ?? {}}
+          onRefresh={load}
+        />
       </BankSection>
     </AdminShell>
   );

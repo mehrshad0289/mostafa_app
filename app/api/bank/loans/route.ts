@@ -38,6 +38,11 @@ export async function POST(request: Request) {
     scheduleMode?: string;
     manualText?: string;
     note?: string;
+    deposit?: {
+      day?: string;
+      attachment?: { kind?: string; data?: string; name?: string };
+      note?: string;
+    };
   };
 
   const memberId = body.memberId?.trim() ?? "";
@@ -90,6 +95,30 @@ export async function POST(request: Request) {
   }
 
   try {
+    // جلسه ۸۲ — پیوست واریز: عکس (هر فرمت image/*) یا متن؛ فقط وقتی معتبر پاس می‌شود
+    let deposit: Parameters<typeof createBankLoan>[0]["deposit"];
+    const rawDeposit = body.deposit;
+    if (rawDeposit && typeof rawDeposit === "object" && rawDeposit.day?.trim()) {
+      const rawAtt = rawDeposit.attachment;
+      let attachment: NonNullable<typeof deposit>["attachment"];
+      if (rawAtt && typeof rawAtt === "object" && typeof rawAtt.data === "string" && rawAtt.data.trim()) {
+        if (rawAtt.kind === "text") {
+          attachment = { kind: "text", data: rawAtt.data };
+        } else if (rawAtt.data.startsWith("data:image/")) {
+          attachment = { kind: "image", data: rawAtt.data, name: rawAtt.name };
+        } else {
+          return Response.json(
+            { error: "فایل واریز معتبر نیست؛ عکس (هر فرمت) یا متن قابل ثبت است." },
+            { status: 400 },
+          );
+        }
+      }
+      deposit = {
+        day: rawDeposit.day.trim(),
+        attachment,
+        note: rawDeposit.note,
+      };
+    }
     const loan = await createBankLoan({
       memberId,
       principal,
@@ -100,6 +129,7 @@ export async function POST(request: Request) {
       scheduleMode: body.scheduleMode === "manual" ? "manual" : "auto",
       manualText: body.manualText,
       note: body.note,
+      deposit,
     });
     return Response.json(loan, { status: 201 });
   } catch (err) {

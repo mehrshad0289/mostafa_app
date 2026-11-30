@@ -201,6 +201,9 @@ function validateBackup(raw: unknown): { bank?: BankDatabase; error?: string } {
         // سوابق دستی اعضا در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسه ۷۹)
         memberHistory:
           (s.memberHistory ?? {}) as BankDatabase["settings"]["memberHistory"],
+        // رکوردهای واریز وام‌ها در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسه ۸۲)
+        loanDeposits:
+          (s.loanDeposits ?? {}) as BankDatabase["settings"]["loanDeposits"],
       },
       members: candidate.members as BankDatabase["members"],
       deposits: candidate.deposits as BankDatabase["deposits"],

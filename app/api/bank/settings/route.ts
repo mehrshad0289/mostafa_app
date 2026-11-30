@@ -18,8 +18,10 @@ export async function GET() {
     // سوابق دستی اعضا (memberHistory، جلسه ۷۹) فقط برای مدیر می‌آید
     return Response.json(settings);
   }
-  const { memberHistory: _history, ...memberSettings } = settings;
+  // رکورد واریز وام‌ها (loanDeposits، جلسه ۸۲) هم دادهٔ ادمین است — عضو نمی‌بیند
+  const { memberHistory: _history, loanDeposits: _deposits, ...memberSettings } = settings;
   void _history;
+  void _deposits;
   const own: Record<string, LoanPayoutAccount> = {};
   const requests = await listUserRequests(guard.user.id);
   for (const r of requests.loanRequests) {

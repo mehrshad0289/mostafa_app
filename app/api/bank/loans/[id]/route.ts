@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import { deleteBankLoan, updateBankLoan } from "@/lib/db";
+import { deleteBankLoan, setBankLoanDeposit, updateBankLoan } from "@/lib/db";
 import type { BankLoan, BankLoanPatch } from "@/lib/db";
 
 type RouteContext = {
@@ -22,6 +22,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     firstDue?: string;
     scheduleMode?: string;
     manualText?: string;
+    deposit?: {
+      day?: string;
+      attachment?: { kind?: string; data?: string; name?: string };
+      note?: string;
+    };
   };
 
   const patch: BankLoanPatch = {};
@@ -94,6 +99,35 @@ export async function PATCH(request: Request, context: RouteContext) {
     const loan = await updateBankLoan(id, patch);
     if (!loan) {
       return Response.json({ error: "وام پیدا نشد." }, { status: 404 });
+    }
+    // جلسه ۸۲ — ثبت/ویرایش رکورد واریز وام موجود (دکمهٔ «ویرایش واریز» کارت وام)
+    if (body.deposit && typeof body.deposit === "object" && body.deposit.day?.trim()) {
+      const rawAtt = body.deposit.attachment;
+      let attachment: NonNullable<
+        Parameters<typeof setBankLoanDeposit>[1]["attachment"]
+      > | undefined = undefined;
+      if (rawAtt && typeof rawAtt === "object" && typeof rawAtt.data === "string" && rawAtt.data.trim()) {
+        if (rawAtt.kind === "text") {
+          attachment = { kind: "text", data: rawAtt.data };
+        } else if (rawAtt.data.startsWith("data:image/")) {
+          attachment = { kind: "image", data: rawAtt.data, name: rawAtt.name };
+        } else {
+          return Response.json(
+            { error: "فایل واریز معتبر نیست؛ عکس (هر فرمت) یا متن قابل ثبت است." },
+            { status: 400 },
+          );
+        }
+      }
+      const deposit = await setBankLoanDeposit(id, {
+        day: body.deposit.day.trim(),
+        attachment,
+        note: body.deposit.note,
+      }).catch((err: unknown) => {
+        throw err instanceof Error ? err : new Error("ثبت واریز ناموفق بود.");
+      });
+      if (!deposit) {
+        return Response.json({ error: "وام پیدا نشد." }, { status: 404 });
+      }
     }
     return Response.json(loan);
   } catch (err) {

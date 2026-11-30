@@ -7,45 +7,26 @@ import {
   jalaliParts,
   loanPaid,
   loanRemaining,
-  loanTotals,
-  makeSchedule,
   normalizeSearchText,
   parseAmount,
 } from "@/lib/bank";
-import type { BankLoan, BankMember } from "@/lib/db";
+import type { BankLoan, BankLoanDeposit, BankMember } from "@/lib/db";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
 import { pickReceipt } from "./receiptClient";
 import { downloadCsv } from "./csv";
+import LoanWizard, {
+  DepositFields,
+  EMPTY_DEPOSIT,
+  type DepositState,
+} from "./LoanWizard";
 
 type LoansTabProps = {
   members: BankMember[];
   loans: BankLoan[];
+  /** رکورد واریز هر وام از تنظیمات بانک (جلسه ۸۲) */
+  loanDeposits: Record<string, BankLoanDeposit>;
   onRefresh: () => void;
-};
-
-type LoanFormState = {
-  memberId: string;
-  principal: string;
-  interestAmount: string;
-  interestMode: "beginning" | "end";
-  months: string;
-  firstDue: string;
-  scheduleMode: "auto" | "manual";
-  manualText: string;
-  note: string;
-};
-
-const EMPTY_FORM: LoanFormState = {
-  memberId: "",
-  principal: "",
-  interestAmount: "",
-  interestMode: "end",
-  months: "",
-  firstDue: "",
-  scheduleMode: "auto",
-  manualText: "",
-  note: "",
 };
 
 const LOAN_STATUS_LABELS: Record<BankLoan["status"], string> = {
@@ -98,15 +79,30 @@ type PaymentFormState = {
   note: string;
   /** جلسه ۷۹ — عکس رسید اختیاری (data URL) */
   receipt: string;
+  /** جلسه ۸۲ — نوع پیوست رسید: عکس یا متن */
+  receiptKind: "none" | "image" | "text";
+  /** جلسه ۸۲ — متن رسید وقتی نوع پیوست «متن» است */
+  receiptText: string;
   /** جلسه ۷۹ — شمارهٔ قسط شروع (پرداخت از یک قسط مشخص؛ ۰ = از اولین قسط پرداخت‌نشده) */
   start: number;
 };
 
-export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
+const RECEIPT_KIND_OPTIONS: { value: PaymentFormState["receiptKind"]; label: string }[] = [
+  { value: "none", label: "بدون پیوست" },
+  { value: "image", label: "عکس رسید (هر فرمت)" },
+  { value: "text", label: "متن رسید" },
+];
+
+export default function LoansTab({
+  members,
+  loans,
+  loanDeposits,
+  onRefresh,
+}: LoansTabProps) {
   const hydrated = useHydrated();
   const [query, setQuery] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<LoanFormState>(EMPTY_FORM);
+  /** جلسه ۸۲ — ثبت وام حالا با ویزارد استپ‌به‌استپ انجام می‌شود */
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [paymentForm, setPaymentForm] = useState<PaymentFormState | null>(null);
   const [deleting, setDeleting] = useState<BankLoan | null>(null);
   const [deletingPayment, setDeletingPayment] = useState<{
@@ -114,11 +110,22 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
     paymentId: string;
     label: string;
   } | null>(null);
+  /** جلسه ۸۲ — مودال ویرایش رکورد واریز وام موجود */
+  const [depositEdit, setDepositEdit] = useState<{
+    loan: BankLoan;
+    deposit: DepositState;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  /** جلسه ۷۹ — نمایشگر عکس رسید پرداخت‌ها */
+  const [notice, setNotice] = useState("");
+  /** جلسه ۷۹ — نمایشگر عکس رسید پرداخت‌ها و واریز */
   const [viewingReceipt, setViewingReceipt] = useState<{
     src: string;
+    label: string;
+  } | null>(null);
+  /** جلسه ۸۲ — نمایشگر متن رسید واریز/پرداخت */
+  const [viewingText, setViewingText] = useState<{
+    text: string;
     label: string;
   } | null>(null);
 
@@ -136,84 +143,6 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
       ).includes(q),
     );
   }, [sorted, query]);
-
-  /** پیش‌نمایش زنده جدول اقساط با makeSchedule — فقط پس از hydration */
-  const preview = useMemo(() => {
-    if (!hydrated || !formOpen) return null;
-    const principal = parseAmount(form.principal);
-    if (principal <= 0) return null;
-    const interest =
-      form.interestAmount === "" ? 0 : parseAmount(form.interestAmount);
-    const months = Math.floor(parseAmount(form.months));
-    if (months <= 0 || !form.firstDue.trim()) {
-      const totals = loanTotals(principal, interest, form.interestMode);
-      return {
-        ...totals,
-        schedule: null as null | ReturnType<typeof makeSchedule>,
-        previewError: "",
-      };
-    }
-    const totals = loanTotals(principal, interest, form.interestMode);
-    try {
-      const schedule = makeSchedule({
-        total: totals.totalAmount,
-        months,
-        firstDue: form.firstDue,
-        mode: form.scheduleMode,
-        manualText: form.manualText,
-      });
-      return { ...totals, schedule, previewError: "" };
-    } catch (err) {
-      return {
-        ...totals,
-        schedule: null,
-        previewError:
-          err instanceof Error ? err.message : "پیش‌نمایش اقساط ناموفق بود.",
-      };
-    }
-  }, [hydrated, formOpen, form]);
-
-  function openAdd() {
-    setFormOpen(true);
-    setForm(EMPTY_FORM);
-    setError("");
-  }
-
-  async function submitLoan(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch("/api/bank/loans", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          memberId: form.memberId,
-          principal: parseAmount(form.principal),
-          interestAmount:
-            form.interestAmount === "" ? 0 : parseAmount(form.interestAmount),
-          interestMode: form.interestMode,
-          installmentCount: Math.floor(parseAmount(form.months)),
-          firstDue: form.firstDue.trim(),
-          scheduleMode: form.scheduleMode,
-          manualText: form.manualText,
-          note: form.note.trim(),
-        }),
-      });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setError(data.error || "ثبت وام ناموفق بود.");
-        return;
-      }
-      setForm(EMPTY_FORM);
-      setFormOpen(false);
-      onRefresh();
-    } catch {
-      setError("ارتباط با سرور ناموفق بود.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   /** باز کردن فرم پرداخت — جلسه ۷۹: از یک قسط مشخص (شمارهٔ قسط) یا از اولین قسط پرداخت‌نشده؛
    *  مبلغ جمع قسط‌های انتخابی خودکار پر می‌شود و همچنان به‌عنوان مبلغ دلخواه قابل ویرایش است */
@@ -235,6 +164,8 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
       paidAt: "",
       note: covered.length === 1 ? `پرداخت قسط ${faNum(covered[0].number)}` : "",
       receipt: "",
+      receiptKind: "none",
+      receiptText: "",
       start: startNumber,
     });
   }
@@ -281,7 +212,9 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
           paidAt: paymentForm.paidAt.trim(),
           note,
           // جلسه ۷۹ — رسید عکس‌دار اختیاری
-          receipt: paymentForm.receipt,
+          receipt: paymentForm.receiptKind === "image" ? paymentForm.receipt : "",
+          // جلسه ۸۲ — پیوست متنی اختیاری
+          receiptText: paymentForm.receiptKind === "text" ? paymentForm.receiptText : "",
         }),
       });
       const data = (await response.json()) as { error?: string };
@@ -337,6 +270,45 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
         return;
       }
       setDeletingPayment(null);
+      onRefresh();
+    } catch {
+      setError("ارتباط با سرور ناموفق بود.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** جلسه ۸۲ — ثبت/ویرایش رکورد واریز وام موجود از کارت وام */
+  async function submitDepositEdit() {
+    if (!depositEdit) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { loan, deposit } = depositEdit;
+      const attachment =
+        deposit.kind === "image" && deposit.image
+          ? { kind: "image" as const, data: deposit.image, name: deposit.imageName }
+          : deposit.kind === "text" && deposit.text.trim()
+            ? { kind: "text" as const, data: deposit.text }
+            : undefined;
+      const response = await fetch(`/api/bank/loans/${loan.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deposit: {
+            day: deposit.day.trim(),
+            attachment,
+            note: deposit.note.trim(),
+          },
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(data.error || "ثبت واریز ناموفق بود.");
+        return;
+      }
+      setDepositEdit(null);
+      setNotice("رکورد واریز وام ذخیره شد.");
       onRefresh();
     } catch {
       setError("ارتباط با سرور ناموفق بود.");
@@ -408,10 +380,14 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
         />
         <button
           type="button"
-          onClick={openAdd}
+          onClick={() => {
+            setWizardOpen(true);
+            setError("");
+            setNotice("");
+          }}
           className="rounded-xl bg-primary-600 hover:bg-primary-700 px-4 py-2 text-sm text-white dark:bg-primary-500 dark:text-white"
         >
-          ثبت وام
+          ثبت وام (استپ‌به‌استپ)
         </button>
         <button
           type="button"
@@ -449,210 +425,20 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
       </div>
 
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {notice && !error && (
+        <p className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>
+      )}
 
-      {formOpen && (
-        <form
-          onSubmit={submitLoan}
-          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
-        >
-          <h3 className="text-sm font-medium">ثبت وام</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs text-zinc-500">
-              عضو *
-              <select
-                value={form.memberId}
-                onChange={(e) => setForm({ ...form, memberId: e.target.value })}
-                required
-                className={`${inputClass} w-full`}
-              >
-                <option value="">انتخاب عضو…</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              اصل وام (تومان) *
-              <input
-                inputMode="numeric"
-                value={form.principal}
-                onChange={(e) => setForm({ ...form, principal: e.target.value })}
-                placeholder="۱۰٬۰۰۰٬۰۰۰"
-                required
-                className={`${inputClass} w-full`}
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              سود وام (تومان)
-              <input
-                inputMode="numeric"
-                value={form.interestAmount}
-                onChange={(e) =>
-                  setForm({ ...form, interestAmount: e.target.value })
-                }
-                placeholder="۰ = بدون سود"
-                className={`${inputClass} w-full`}
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              حالت سود
-              <select
-                value={form.interestMode}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    interestMode: e.target.value as "beginning" | "end",
-                  })
-                }
-                className={`${inputClass} w-full`}
-              >
-                <option value="end">اضافه به انتها (به کل بدهی اضافه می‌شود)</option>
-                <option value="beginning">
-                  کسر از ابتدا (از اصل وام کسر می‌شود)
-                </option>
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              تعداد اقساط (ماه) *
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={form.months}
-                onChange={(e) => setForm({ ...form, months: e.target.value })}
-                required
-                className={`${inputClass} w-full`}
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              تاریخ اولین قسط شمسی *
-              <input
-                value={form.firstDue}
-                onChange={(e) => setForm({ ...form, firstDue: e.target.value })}
-                placeholder="۱۴۰۵/۰۸/۲۷"
-                required
-                dir="ltr"
-                className={`${inputClass} w-full text-left`}
-              />
-            </label>
-            <label className="space-y-1 text-xs text-zinc-500">
-              حالت جدول اقساط
-              <select
-                value={form.scheduleMode}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    scheduleMode: e.target.value as "auto" | "manual",
-                  })
-                }
-                className={`${inputClass} w-full`}
-              >
-                <option value="auto">خودکار (اقساط مساوی، قسط آخر مابقی)</option>
-                <option value="manual">دستی (مبلغ‌ها را خودم می‌دهم)</option>
-              </select>
-            </label>
-          </div>
-
-          {form.scheduleMode === "manual" && (
-            <label className="block space-y-1 text-xs text-zinc-500">
-              مبلغ اقساط دستی (با کاما یا خط جدید — جمع باید دقیقاً کل بدهی شود)
-              <textarea
-                rows={3}
-                value={form.manualText}
-                onChange={(e) => setForm({ ...form, manualText: e.target.value })}
-                placeholder="۲٬۰۰۰٬۰۰۰، ۲٬۰۰۰٬۰۰۰، ۲٬۰۰۰٬۰۰۰…"
-                className={`${inputClass} w-full`}
-              />
-            </label>
-          )}
-
-          <div className="space-y-1 text-xs text-zinc-500">
-            تقویم شمسی — انتخاب تاریخ اولین قسط
-            <JalaliCalendar
-              value={form.firstDue ? String(form.firstDue) : ""}
-              onChange={(iso) =>
-                setForm((prev) => ({ ...prev, firstDue: isoToJalaliText(iso) }))
-              }
-            />
-          </div>
-
-          {preview && (
-            <div className="space-y-2 rounded-2xl border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <h4 className="text-xs font-medium text-zinc-500">
-                پیش‌نمایش وام و جدول اقساط
-              </h4>
-              <p className="text-xs">
-                کل بدهی {toMoney(preview.totalAmount)} · مبلغ پرداختی به عضو{" "}
-                {toMoney(preview.disbursedAmount)}
-                {form.interestMode === "beginning" && preview.disbursedAmount < preview.totalAmount
-                  ? " (سود از اصل کسر شد)"
-                  : ""}
-              </p>
-              {preview.previewError ? (
-                <p className="text-xs text-red-600 dark:text-red-400">
-                  {preview.previewError}
-                </p>
-              ) : preview.schedule ? (
-                <div className="max-h-48 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-                  <table className="w-full text-right text-xs">
-                    <thead className="sticky top-0 bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
-                      <tr>
-                        <th className="px-2 py-1.5 font-medium">قسط</th>
-                        <th className="px-2 py-1.5 font-medium">مبلغ</th>
-                        <th className="px-2 py-1.5 font-medium">سررسید</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.schedule.map((inst) => (
-                        <tr
-                          key={inst.id}
-                          className="border-t border-zinc-200 dark:border-zinc-800"
-                        >
-                          <td className="px-2 py-1.5">{faNum(inst.number)}</td>
-                          <td className="px-2 py-1.5">{toMoney(inst.amount)}</td>
-                          <td className="px-2 py-1.5">{faDate(inst.dueAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-xs text-zinc-500">
-                  برای پیش‌نمایش جدول اقساط، تعداد اقساط و تاریخ اولین قسط را
-                  کامل کنید.
-                </p>
-              )}
-            </div>
-          )}
-
-          <label className="block space-y-1 text-xs text-zinc-500">
-            یادداشت
-            <textarea
-              rows={2}
-              value={form.note}
-              onChange={(e) => setForm({ ...form, note: e.target.value })}
-              className={`${inputClass} w-full`}
-            />
-          </label>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-xl bg-primary-600 hover:bg-primary-700 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500 dark:text-white"
-            >
-              ثبت وام
-            </button>
-            <button
-              type="button"
-              onClick={openAdd}
-              className="rounded-xl border border-zinc-200 px-4 py-2 text-sm text-zinc-700 dark:border-zinc-800 dark:text-zinc-300"
-            >
-              بستن فرم
-            </button>
-          </div>
-        </form>
+      {wizardOpen && (
+        <LoanWizard
+          members={members}
+          onDone={() => {
+            setWizardOpen(false);
+            setNotice("وام با تمام اقساط و رکورد واریز ثبت شد.");
+            onRefresh();
+          }}
+          onCancel={() => setWizardOpen(false)}
+        />
       )}
 
       {deleting && (
@@ -707,8 +493,43 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
         </div>
       )}
 
+      {/* جلسه ۸۲ — مودال ویرایش رکورد واریز وام موجود (همان فیلدهای استپ ثبت واریز) */}
+      {depositEdit && (
+        <div className="space-y-3 rounded-2xl border border-primary-200 bg-white p-4 shadow-sm dark:border-primary-900 dark:bg-zinc-950">
+          <h3 className="text-sm font-medium">
+            🏦 ویرایش واریز وام — {depositEdit.loan.memberName}
+          </h3>
+          <DepositFields
+            value={depositEdit.deposit}
+            onChange={(next) =>
+              setDepositEdit((prev) => (prev ? { ...prev, deposit: next } : prev))
+            }
+            onError={setError}
+            inputClass={inputClass}
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={submitDepositEdit}
+              disabled={busy}
+              className="rounded-xl bg-primary-600 hover:bg-primary-700 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-primary-500 dark:text-white"
+            >
+              ذخیره واریز
+            </button>
+            <button
+              type="button"
+              onClick={() => setDepositEdit(null)}
+              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
+            >
+              انصراف
+            </button>
+          </div>
+        </div>
+      )}
+
       <p className="text-xs text-zinc-500">
-        {faNum(filtered.length)} از {faNum(loans.length)} وام
+        {faNum(filtered.length)} از {faNum(loans.length)} وام — برای پرداخت هر قسط،
+        روی «سررسید» آن کلیک کنید.
       </p>
 
       {filtered.length === 0 ? (
@@ -747,6 +568,8 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                     coveredInstallments[coveredInstallments.length - 1].number,
                   )}`
               : "";
+            // جلسه ۸۲ — رکورد واریز این وام (روز واریز + پیوست) برای نمایش کامل
+            const depositInfo = loanDeposits[loan.id];
             return (
               <li
                 key={loan.id}
@@ -779,6 +602,39 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                       className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500"
                     >
                       ثبت پرداخت قسط
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDepositEdit({
+                          loan,
+                          deposit: {
+                            ...EMPTY_DEPOSIT,
+                            ...(depositInfo
+                              ? {
+                                  day: depositInfo.day,
+                                  note: depositInfo.note,
+                                  kind: depositInfo.attachment?.kind ?? "none",
+                                  image:
+                                    depositInfo.attachment?.kind === "image"
+                                      ? depositInfo.attachment.data
+                                      : "",
+                                  imageName:
+                                    depositInfo.attachment?.kind === "image"
+                                      ? (depositInfo.attachment.name ?? "")
+                                      : "",
+                                  text:
+                                    depositInfo.attachment?.kind === "text"
+                                      ? depositInfo.attachment.data
+                                      : "",
+                                }
+                              : {}),
+                          },
+                        })
+                      }
+                      className="rounded-xl border border-primary-200 px-3 py-1.5 text-xs text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                    >
+                      {depositInfo ? "ویرایش واریز" : "ثبت واریز"}
                     </button>
                     <button
                       type="button"
@@ -820,13 +676,59 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                   <p className="text-xs text-zinc-500">{loan.note}</p>
                 )}
 
-                <details>
-                  <summary className="cursor-pointer text-xs text-zinc-500">
-                    جدول اقساط ({faNum(loan.schedule.length)})
-                  </summary>
-                  {/* جلسه ۷۹ — وضعیت هر قسط (پرداخت‌شده / سررسید گذشته / در انتظار)
-                      + دکمهٔ «پرداخت» روی هر قسط پرداخت‌نشده برای ثبت از همان قسط */}
-                  <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+                {/* جلسه ۸۲ — نمایش کامل رکورد واریز وام (روز واریز + پیوست عکس/متن) */}
+                {depositInfo && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary-100 bg-primary-50/50 px-3 py-2 text-xs dark:border-primary-900 dark:bg-primary-950/30">
+                    <span className="font-medium text-primary-700 dark:text-primary-300">
+                      واریز: روز {depositInfo.day}
+                    </span>
+                    {depositInfo.note && (
+                      <span className="text-zinc-500">{depositInfo.note}</span>
+                    )}
+                    {depositInfo.attachment?.kind === "image" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewingReceipt({
+                            src: depositInfo.attachment!.kind === "image"
+                              ? depositInfo.attachment!.data
+                              : "",
+                            label: `فایل واریز وام ${loan.memberName}`,
+                          })
+                        }
+                        className="rounded-lg border border-primary-200 px-2 py-1 text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                      >
+                        عکس واریز
+                      </button>
+                    )}
+                    {depositInfo.attachment?.kind === "text" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewingText({
+                            text:
+                              depositInfo.attachment!.kind === "text"
+                                ? depositInfo.attachment!.data
+                                : "",
+                            label: `متن فایل واریز وام ${loan.memberName}`,
+                          })
+                        }
+                        className="rounded-lg border border-primary-200 px-2 py-1 text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                      >
+                        متن واریز
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* جلسه ۸۲ — جدول اقساط همیشه کامل باز است؛ سررسید هر قسط پرداخت‌نشده
+                    خودش دکمهٔ پرداخت است (به درخواست کاربر: «با زدن سررسید پرداخت کند») */}
+                <div className="space-y-1">
+                  <h4 className="text-xs font-medium text-zinc-500">
+                    جدول اقساط ({faNum(loan.schedule.length)}) — سررسید قسط پرداخت‌نشده
+                    برای ثبت پرداخت کلیک‌شدنی است
+                  </h4>
+                  <div className="max-h-64 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                     <table className="w-full text-right text-xs">
                       <thead className="sticky top-0 bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
                         <tr>
@@ -842,6 +744,8 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                           const due = interpretStoredDate(inst.dueAt);
                           const overdue =
                             !inst.paid && due !== null && due.getTime() < Date.now();
+                          const clickable =
+                            !inst.paid && loan.status !== "cancelled";
                           return (
                             <tr
                               key={inst.number}
@@ -849,7 +753,20 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                             >
                               <td className="px-2 py-1.5">{faNum(inst.number)}</td>
                               <td className="px-2 py-1.5">{toMoney(inst.amount)}</td>
-                              <td className="px-2 py-1.5">{faDate(inst.dueAt)}</td>
+                              <td className="px-2 py-1.5">
+                                {clickable ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPayment(loan, inst.number)}
+                                    title="برای ثبت پرداخت این قسط کلیک کنید"
+                                    className="underline decoration-dotted underline-offset-4 transition-colors hover:text-emerald-700 dark:hover:text-emerald-400"
+                                  >
+                                    {faDate(inst.dueAt)}
+                                  </button>
+                                ) : (
+                                  faDate(inst.dueAt)
+                                )}
+                              </td>
                               <td className="px-2 py-1.5">
                                 {inst.paid ? (
                                   <span className="text-emerald-700 dark:text-emerald-400">
@@ -864,7 +781,7 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                                 )}
                               </td>
                               <td className="px-2 py-1.5">
-                                {!inst.paid && loan.status !== "cancelled" ? (
+                                {clickable ? (
                                   <button
                                     type="button"
                                     onClick={() => openPayment(loan, inst.number)}
@@ -882,7 +799,7 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                       </tbody>
                     </table>
                   </div>
-                </details>
+                </div>
 
                 {paymentForm?.loanId === loan.id && (
                   <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
@@ -979,42 +896,82 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                         className={`${inputClass} w-full`}
                       />
                     </label>
-                    {/* جلسه ۷۹ — عکس رسید اختیاری برای پرداخت مدیر */}
-                    <label className="block space-y-1 text-xs text-zinc-500">
-                      عکس رسید — اختیاری (همهٔ فرمت‌های عکس؛ عکس‌های بزرگ خودکار فشرده می‌شوند)
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) =>
-                          void pickReceipt(
-                            e.target.files?.[0],
-                            (v) => setPaymentForm((prev) => (prev ? { ...prev, receipt: v } : prev)),
-                            setError,
-                          )
-                        }
-                        className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
-                      />
-                    </label>
-                    {paymentForm.receipt && (
-                      <div className="space-y-2">
-                        <img
-                          src={paymentForm.receipt}
-                          alt="پیش‌نمایش رسید"
-                          className="max-h-40 rounded-xl border border-zinc-200 dark:border-zinc-800"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPaymentForm((prev) =>
-                              prev ? { ...prev, receipt: "" } : prev,
-                            )
-                          }
-                          className="rounded-lg border border-red-200 px-2 py-1 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400"
-                        >
-                          حذف عکس رسید
-                        </button>
+                    {/* جلسه ۸۲ — پیوست رسید: عکس با هر فرمت یا متن */}
+                    <div className="space-y-1 text-xs text-zinc-500">
+                      پیوست رسید
+                      <div className="flex gap-2">
+                        {RECEIPT_KIND_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() =>
+                              setPaymentForm({ ...paymentForm, receiptKind: opt.value })
+                            }
+                            className={`rounded-xl border px-3 py-1.5 text-[11px] transition-colors ${
+                              paymentForm.receiptKind === opt.value
+                                ? "border-emerald-400 bg-emerald-50 font-medium text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                : "border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
                       </div>
-                    )}
+                      {paymentForm.receiptKind === "image" && (
+                        <div className="space-y-2 pt-1">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) =>
+                              void pickReceipt(
+                                e.target.files?.[0],
+                                (v) =>
+                                  setPaymentForm((prev) =>
+                                    prev ? { ...prev, receipt: v } : prev,
+                                  ),
+                                setError,
+                              )
+                            }
+                            className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                          />
+                          {paymentForm.receipt && (
+                            <div className="space-y-1">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={paymentForm.receipt}
+                                alt="پیش‌نمایش رسید"
+                                className="max-h-40 rounded-xl border border-zinc-200 dark:border-zinc-800"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPaymentForm((prev) =>
+                                    prev ? { ...prev, receipt: "" } : prev,
+                                  )
+                                }
+                                className="rounded-lg border border-red-200 px-2 py-1 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400"
+                              >
+                                حذف عکس رسید
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {paymentForm.receiptKind === "text" && (
+                        <textarea
+                          rows={3}
+                          value={paymentForm.receiptText}
+                          onChange={(e) =>
+                            setPaymentForm({
+                              ...paymentForm,
+                              receiptText: e.target.value,
+                            })
+                          }
+                          placeholder="متن رسید — شماره پیگیری، شرح پرداخت و…"
+                          className={`${inputClass} w-full`}
+                        />
+                      )}
+                    </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -1068,6 +1025,21 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                                   عکس رسید
                                 </button>
                               )}
+                              {/* جلسه ۸۲ — پیوست متنی پرداخت */}
+                              {p.receiptText && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingText({
+                                      text: p.receiptText!,
+                                      label: `متن رسید پرداخت ${toMoney(p.amount)} — ${loan.memberName}`,
+                                    })
+                                  }
+                                  className="rounded-lg border border-primary-200 px-2 py-1 text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-900 dark:text-primary-300"
+                                >
+                                  متن رسید
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1113,11 +1085,39 @@ export default function LoansTab({ members, loans, onRefresh }: LoansTabProps) {
                 بستن
               </button>
             </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={viewingReceipt.src}
               alt="عکس رسید پرداخت"
               className="max-h-[72vh] w-auto rounded-xl border border-zinc-200 dark:border-zinc-800"
             />
+          </div>
+        </div>
+      )}
+
+      {/* جلسه ۸۲ — نمایشگر متن رسید */}
+      {viewingText && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setViewingText(null)}
+        >
+          <div
+            className="max-h-[88vh] w-full max-w-xl overflow-auto rounded-2xl bg-white p-4 shadow-lg dark:bg-zinc-950"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-medium">{viewingText.label}</p>
+              <button
+                type="button"
+                onClick={() => setViewingText(null)}
+                className="rounded-lg border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+              >
+                بستن
+              </button>
+            </div>
+            <p className="whitespace-pre-wrap rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-sm leading-7 dark:border-zinc-800 dark:bg-zinc-900">
+              {viewingText.text}
+            </p>
           </div>
         </div>
       )}
