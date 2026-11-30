@@ -1058,6 +1058,16 @@ export default function DashboardView({
               </svg>
             </div>
 
+            {/* جلسهٔ ۸۶ — کارت تبریکی/اعلان خانه که ادمین از کارت «متن‌های خانه و
+                خدمات» در خانهٔ پنل مدیریت می‌نویسد؛ متن خالی یعنی بدون کارت */}
+            {settings?.homeNotice && (
+              <div className="relative overflow-hidden rounded-[1.75rem] border border-primary-200/70 bg-gradient-to-bl from-primary-50 via-white to-primary-50 px-4 py-4 text-center shadow-sm dark:border-primary-900 dark:from-primary-950/50 dark:via-black dark:to-primary-950/30">
+                <p className="relative text-sm font-semibold leading-7 text-primary-800 dark:text-primary-200">
+                  {settings.homeNotice}
+                </p>
+              </div>
+            )}
+
             {/* ۲) کارت موجودی — طبق عکس کاربر: آیکون کیف‌پول سه‌بعدی داخل قاب گرد
                 سمت راست و «موجودی شما» + عدد درشت سمت چپ (موجودی سهام، جلسه ۵۴) */}
             <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-bl from-primary-800 via-primary-600 to-primary-500 px-4 py-4 text-white shadow-lg shadow-primary-900/30">
@@ -1205,6 +1215,12 @@ export default function DashboardView({
                 «بیشتر» (جلسه ۶۶) با شعار «فم بانک امن و سریع در کنار خانواده»
                 که کلمه‌به‌کلمه و سریع ظاهر می‌شود (ServicesBrandBanner) */}
             <ServicesBrandBanner />
+            {/* جلسهٔ ۸۶ — متن بالای صفحهٔ خدمات (تنظیم از خانهٔ پنل مدیریت) */}
+            {settings?.servicesNotice && (
+              <div className="rounded-3xl border border-primary-200/70 bg-gradient-to-bl from-primary-50 to-white px-4 py-3 text-center text-sm font-semibold leading-7 text-primary-800 shadow-sm dark:border-primary-900 dark:from-primary-950/50 dark:to-zinc-950 dark:text-primary-200">
+                {settings.servicesNotice}
+              </div>
+            )}
             {/* جلسه ۷۲ (به درخواست کاربر — «وقتی کشویی باز می‌کنی یک اندازه
                 باشند») سقف قدیمی max-w-[21rem] حذف شد — گرید ۲×۲ حالا تمام‌عرض
                 است و با نوار برند بالای خودش و عرض محتوای همهٔ صفحات دیگر

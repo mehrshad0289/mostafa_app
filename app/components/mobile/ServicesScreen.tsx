@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ClayIcon, { toneForIcon, type ClayIconName } from "./ClayIcon";
 import HouseLogo from "./HouseLogo";
@@ -68,6 +68,24 @@ export default function ServicesScreen({ me, section, onSectionChange }: Service
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * جلسهٔ ۸۶ — متن بالای صفحهٔ خدمات که ادمین از کارت «متن‌های خانه و خدمات»
+   * در خانهٔ پنل مدیریت تنظیم می‌کند؛ خالی یعنی بدون کارت
+   */
+  const [servicesNotice, setServicesNotice] = useState("");
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/bank/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s: { servicesNotice?: string } | null) => {
+        if (alive && s?.servicesNotice) setServicesNotice(s.servicesNotice);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   /** جلسه ۵۴ — دکمهٔ برگشت گوشی مودال تأیید خروجِ باز را می‌بندد */
   useBackHandler(() => {
     if (confirmLogout) {
@@ -130,6 +148,12 @@ export default function ServicesScreen({ me, section, onSectionChange }: Service
               </p>
             </div>
           </div>
+        </div>
+      )}
+      {/* جلسهٔ ۸۶ — متن بالای صفحهٔ خدمات (تنظیم از خانهٔ پنل مدیریت) */}
+      {servicesNotice && (
+        <div className="rounded-3xl border border-primary-200/70 bg-gradient-to-bl from-primary-50 to-white px-4 py-3 text-center text-sm font-semibold leading-7 text-primary-800 shadow-sm dark:border-primary-900 dark:from-primary-950/50 dark:to-zinc-950 dark:text-primary-200">
+          {servicesNotice}
         </div>
       )}
       <div className="grid grid-cols-4 gap-2.5">

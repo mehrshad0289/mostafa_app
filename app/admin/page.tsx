@@ -440,6 +440,18 @@ export default function AdminDashboardPage() {
   const [deposits, setDeposits] = useState<BankDeposit[]>([]);
 
   /**
+   * جلسهٔ ۸۶ — متن‌های تبریکی خانه و بالای صفحهٔ خدمات؛ ادمین از کارت
+   * «متن‌های خانه و خدمات» همین صفحه می‌نویسد و با PUT تنظیمات ذخیره می‌کند
+   */
+  const [notices, setNotices] = useState<{ homeNotice: string; servicesNotice: string }>({
+    homeNotice: "",
+    servicesNotice: "",
+  });
+  const [noticesLoaded, setNoticesLoaded] = useState(false);
+  const [noticesBusy, setNoticesBusy] = useState(false);
+  const [noticesSaved, setNoticesSaved] = useState("");
+
+  /**
    * جلسه ۴۰ — بستن اعلان‌های سررسید داشبورد (ذخیره در localStorage همین دستگاه؛
    * ماه شمسی از سرور در shareDeadline.ym می‌آید تا prerender به تاریخ نیفتد).
    * سهام: کلید ماهانه — با ماه جدید دوباره باز می‌شود. اقساط معوق: مجموعه‌ای —
@@ -510,6 +522,51 @@ export default function AdminDashboardPage() {
       clearTimeout(regsTimer);
     };
   }, [load, loadRegs]);
+
+  /** جلسهٔ ۸۶ — دریافت متن‌های فعلی خانه/خدمات برای کارت ویرایش خانهٔ ادمین */
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/bank/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s: { homeNotice?: string; servicesNotice?: string } | null) => {
+        if (!alive || !s) return;
+        setNotices({
+          homeNotice: s.homeNotice ?? "",
+          servicesNotice: s.servicesNotice ?? "",
+        });
+        setNoticesLoaded(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** جلسهٔ ۸۶ — ذخیرهٔ متن‌ها؛ متن خالی یعنی حذف نمایش در اپ عضو */
+  async function saveNotices() {
+    setNoticesBusy(true);
+    setNoticesSaved("");
+    try {
+      const r = await fetch("/api/bank/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          homeNotice: notices.homeNotice,
+          servicesNotice: notices.servicesNotice,
+        }),
+      });
+      if (!r.ok) {
+        const d = (await r.json().catch(() => ({}))) as { error?: string };
+        setNoticesSaved(d.error || "ذخیرهٔ متن‌ها ناموفق بود.");
+        return;
+      }
+      setNoticesSaved("متن‌ها ذخیره شد و در اپ عضو اعمال می‌شود.");
+    } catch {
+      setNoticesSaved("ارتباط با سرور ناموفق بود.");
+    } finally {
+      setNoticesBusy(false);
+    }
+  }
 
   const fund = data?.fund;
   const unread = data?.unread;
@@ -1060,6 +1117,65 @@ export default function AdminDashboardPage() {
             onClose={() => setOpenTile(null)}
           />
         )}
+
+        {/* جلسهٔ ۸۶ — کارت «متن‌های خانه و خدمات»: ادمین متن تبریکی/اعلان خانهٔ
+            عضو (پوستهٔ موبایل) و متن بالای صفحهٔ خدمات را همین‌جا می‌نویسد؛
+            خالی گذاشتن متن یعنی حذف نمایش آن */}
+        <section className="max-w-2xl rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex items-center gap-3">
+            <ClayIcon name="note" size={40} />
+            <div className="min-w-0">
+              <p className="text-sm font-bold">متن‌های خانه و خدمات</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-zinc-500 dark:text-zinc-400">
+                تبریکی یا اعلان روی خانهٔ اپ (پوستهٔ موبایل) و متن بالای صفحهٔ خدمات؛
+                اگر متن را خالی کنید نمایش داده نمی‌شود.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 space-y-3">
+            <label className="block space-y-1 text-xs text-zinc-500">
+              متن تبریکی خانه
+              <textarea
+                value={notices.homeNotice}
+                onChange={(e) =>
+                  setNotices((n) => ({ ...n, homeNotice: e.target.value }))
+                }
+                rows={3}
+                maxLength={1000}
+                placeholder="مثلاً: عید نوروز بر شما و خانواده محترمتان مبارک باد"
+                className="w-full rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm leading-6 dark:border-zinc-800"
+              />
+            </label>
+            <label className="block space-y-1 text-xs text-zinc-500">
+              متن بالای صفحهٔ خدمات
+              <textarea
+                value={notices.servicesNotice}
+                onChange={(e) =>
+                  setNotices((n) => ({ ...n, servicesNotice: e.target.value }))
+                }
+                rows={3}
+                maxLength={1000}
+                placeholder="مثلاً: اطلاع‌رسانی مهم بانک دربارهٔ روزهای واریز سهام"
+                className="w-full rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm leading-6 dark:border-zinc-800"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void saveNotices()}
+                disabled={noticesBusy || !noticesLoaded}
+                className="rounded-xl bg-primary-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-primary-700 disabled:opacity-50"
+              >
+                {noticesBusy ? "در حال ذخیره…" : "ذخیره متن‌ها"}
+              </button>
+              {noticesSaved && (
+                <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                  {noticesSaved}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
 
         {/* جلسه ۴۸: جعبه توضیح «برای اینکه عضو بتواند وارد شود» حذف شد — توضیح
             به بخش «راهنمای سیستم» در تنظیمات پنل مدیریت منتقل شد (به درخواست

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminShell from "@/app/components/admin/AdminShell";
 import ClayIcon, { toneForSeed } from "@/app/components/mobile/ClayIcon";
-import type { BankMember, PublicUser } from "@/lib/db";
+import type { PublicUser } from "@/lib/db";
 
 type UserRow = PublicUser;
 type Role = "admin" | "member";
@@ -46,7 +46,6 @@ const btnDanger =
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
-  const [members, setMembers] = useState<BankMember[]>([]);
   const [me, setMe] = useState<UserRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,14 +57,12 @@ export default function AdminUsersPage() {
   const [fFullName, setFFullName] = useState("");
   const [fPhone, setFPhone] = useState("");
   const [fRole, setFRole] = useState<Role>("member");
-  const [fMemberId, setFMemberId] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [editUser, setEditUser] = useState<UserRow | null>(null);
   const [eFullName, setEFullName] = useState("");
   const [ePhone, setEPhone] = useState("");
   const [eRole, setERole] = useState<Role>("member");
-  const [eMemberId, setEMemberId] = useState("");
 
   const [pwUser, setPwUser] = useState<UserRow | null>(null);
   const [pwValue, setPwValue] = useState("");
@@ -74,13 +71,11 @@ export default function AdminUsersPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [u, m, meRes] = await Promise.all([
+      const [u, meRes] = await Promise.all([
         fetch("/api/admin/users").then((r) => (r.ok ? r.json() : { users: [] })),
-        fetch("/api/bank/members").then((r) => (r.ok ? r.json() : [])),
         fetch("/api/auth/me").then((r) => (r.ok ? r.json() : { user: null })),
       ]);
       setUsers(Array.isArray(u.users) ? u.users : []);
-      setMembers(Array.isArray(m) ? m : []);
       setMe((meRes.user as UserRow | null) ?? null);
     } catch {
       setError("دریافت فهرست کاربران ناموفق بود.");
@@ -100,7 +95,6 @@ export default function AdminUsersPage() {
     setFFullName("");
     setFPhone("");
     setFRole("member");
-    setFMemberId("");
     setError("");
     setNotice("");
     setShowCreate(true);
@@ -120,7 +114,6 @@ export default function AdminUsersPage() {
           fullName: fFullName,
           phone: fPhone,
           role: fRole,
-          memberId: fRole === "member" && fMemberId ? fMemberId : null,
         }),
       });
       const data = (await response.json()) as { user?: UserRow; error?: string };
@@ -143,7 +136,6 @@ export default function AdminUsersPage() {
     setEFullName(user.fullName);
     setEPhone(user.phone);
     setERole(user.role);
-    setEMemberId(user.memberId ?? "");
     setError("");
     setNotice("");
   }
@@ -161,7 +153,6 @@ export default function AdminUsersPage() {
           fullName: eFullName,
           phone: ePhone,
           role: eRole,
-          memberId: eRole === "member" && eMemberId ? eMemberId : null,
         }),
       });
       const data = (await response.json()) as { user?: UserRow; error?: string };
@@ -280,16 +271,11 @@ export default function AdminUsersPage() {
     }
   }
 
-  const memberName = (id: string | null) =>
-    id ? (members.find((m) => m.id === id)?.name ?? "—") : "—";
-
   /** آمار بالای صفحه — هم‌سبک با اسلاید مدیریت کاربران پوسته یوزر */
   const adminCount = users.filter((u) => u.role === "admin").length;
-  const linkedCount = users.filter((u) => u.memberId).length;
-  const stats: { label: string; value: number; icon: "users" | "shield" | "wallet" }[] = [
+  const stats: { label: string; value: number; icon: "users" | "shield" }[] = [
     { label: "کل کاربران", value: users.length, icon: "users" },
     { label: "مدیران", value: adminCount, icon: "shield" },
-    { label: "متصل به بانک", value: linkedCount, icon: "wallet" },
   ];
 
   return (
@@ -310,7 +296,7 @@ export default function AdminUsersPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {stats.map((s) => (
             <div
               key={s.label}
@@ -343,20 +329,19 @@ export default function AdminUsersPage() {
                 <th className="px-4 py-3 font-medium">نقش</th>
                 <th className="px-4 py-3 font-medium">وضعیت</th>
                 <th className="px-4 py-3 font-medium">ورود با رمز</th>
-                <th className="px-4 py-3 font-medium">عضو بانک</th>
                 <th className="px-4 py-3 font-medium">عملیات</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
                     در حال دریافت…
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
                     هنوز کاربری ساخته نشده است.
                   </td>
                 </tr>
@@ -417,7 +402,6 @@ export default function AdminUsersPage() {
                         {user.passwordLoginEnabled ? "مجاز" : "غیرمجاز"}
                       </span>
                     </td>
-                    <td className="px-4 py-3">{memberName(user.memberId)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-2">
                         <button type="button" onClick={() => openEdit(user)} className={btnGhost}>
@@ -547,18 +531,6 @@ export default function AdminUsersPage() {
                 <option value="admin">ادمین</option>
               </select>
             </Field>
-            {fRole === "member" && (
-              <Field label="اتصال به عضو بانک">
-                <select value={fMemberId} onChange={(e) => setFMemberId(e.target.value)} className={inputClass}>
-                  <option value="">— بدون اتصال —</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
             <ModalError error={error} />
             <div className="flex gap-2 pt-1">
               <button type="submit" disabled={busy} className={btnPrimary}>
@@ -591,18 +563,6 @@ export default function AdminUsersPage() {
                 <option value="admin">ادمین</option>
               </select>
             </Field>
-            {eRole === "member" && (
-              <Field label="اتصال به عضو بانک">
-                <select value={eMemberId} onChange={(e) => setEMemberId(e.target.value)} className={inputClass}>
-                  <option value="">— بدون اتصال —</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
             <ModalError error={error} />
             <div className="flex gap-2 pt-1">
               <button type="submit" disabled={busy} className={btnPrimary}>
@@ -664,9 +624,6 @@ export default function AdminUsersPage() {
             <p className="text-sm leading-7">
               حساب <strong dir="ltr">{delUser.username}</strong> و همه نشست‌های او برای همیشه
               حذف می‌شود و دیگر نمی‌تواند وارد شود.
-              {delUser.memberId
-                ? " عضو بانک متصل به این حساب حذف نمی‌شود و اطلاعات مالی او باقی می‌ماند."
-                : ""}
             </p>
             <ModalError error={error} />
             <div className="flex gap-2 pt-1">

@@ -40,6 +40,8 @@ export async function PUT(request: Request) {
     depositTitles?: unknown;
     duplicateWarning?: unknown;
     depositAccounts?: unknown;
+    homeNotice?: unknown;
+    servicesNotice?: unknown;
   };
 
   const patch: BankSettingsPatch = {};
@@ -105,6 +107,26 @@ export async function PUT(request: Request) {
         { status: 400 },
       );
     }
+  }
+
+  // جلسهٔ ۸۶ — متن‌های تبریکی خانه و بالای خدمات (متن باید رشته باشد)
+  const parseNotice = (value: unknown): string | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string") {
+      throw new Error("متن‌های خانه/خدمات باید رشته باشند.");
+    }
+    return value.trim().slice(0, 1000);
+  };
+  try {
+    const homeNotice = parseNotice(body.homeNotice);
+    if (homeNotice !== undefined) patch.homeNotice = homeNotice;
+    const servicesNotice = parseNotice(body.servicesNotice);
+    if (servicesNotice !== undefined) patch.servicesNotice = servicesNotice;
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : "متن نامعتبر است." },
+      { status: 400 },
+    );
   }
 
   const settings = await updateBankSettings(patch);

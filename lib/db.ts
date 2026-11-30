@@ -101,6 +101,13 @@ export type BankSettings = {
    * users در Supabase ثابت‌اند و مایگریشن با کلاینت anon-key ممکن نیست.
    */
   registrationRequests: Record<string, RegistrationRequestState>;
+  /**
+   * جلسهٔ ۸۶ — متن‌های اختیاری که ادمین از کارت «متن‌های خانه و خدمات» در
+   * خانهٔ پنل مدیریت می‌نویسد: تبریکی/اعلان روی خانهٔ عضو (پوستهٔ موبایل) و
+   * متن بالای صفحهٔ خدمات. خالی = نمایش داده نمی‌شود.
+   */
+  homeNotice?: string;
+  servicesNotice?: string;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -2034,6 +2041,9 @@ export type BankSettingsPatch = {
   depositTitles?: string[];
   duplicateWarning?: boolean;
   depositAccounts?: { primary: DepositAccount; alternate: DepositAccount };
+  /** جلسهٔ ۸۶ — متن‌های تبریکی خانه و بالای خدمات (undefined = بدون تغییر) */
+  homeNotice?: string;
+  servicesNotice?: string;
 };
 
 export async function updateBankSettings(
@@ -2052,6 +2062,13 @@ export async function updateBankSettings(
   }
   if (patch.depositAccounts !== undefined) {
     settings.depositAccounts = normalizeDepositAccounts(patch.depositAccounts);
+  }
+  // جلسهٔ ۸۶ — متن‌های خانه/خدمات: متن خالی یعنی حذف نمایش
+  if (patch.homeNotice !== undefined) {
+    settings.homeNotice = patch.homeNotice.trim().slice(0, 1000);
+  }
+  if (patch.servicesNotice !== undefined) {
+    settings.servicesNotice = patch.servicesNotice.trim().slice(0, 1000);
   }
   await writeDb(db);
   return settings;
