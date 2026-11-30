@@ -7,8 +7,12 @@
 - GitHub: https://github.com/mehrshad0289/mostafa_app
 - Remote: `https://github.com/mehrshad0289/mostafa_app.git`
 - Branch: `main`
-- Production: https://mostafaapp.vercel.app
-- Vercel project: `mostafa_app` (connected to this GitHub repo)
+- Production (از جلسهٔ ۸۱): https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app
+  (alias برنچ main؛ با هر پوش خودش به‌روز می‌شود. دامنهٔ کوتاه `mostafaapp.vercel.app`
+  از پروژه جدا شده و ۴۰۴ DEPLOYMENT_NOT_FOUND می‌دهد — اگر صاحب پروژه دوباره در
+  داشبورد Vercel به پروژه وصلش کند هر دو آدرس کار می‌کند)
+- Vercel: دیپلوی‌های خودکار از main فعال‌اند (وضعیت کامیت‌ها در گیت‌هاب سبز است)؛
+  پروژهٔ فعلیِ سروکنندهٔ بیلد به‌روز: `mostafaapp` در تیم `mehrshads-projects-97f03628`
 
 ## چیست
 
@@ -34,6 +38,24 @@
 
 ## وضعیت الان
 
+- رفع قطعی «نصب شد اما باز نمی‌شود» (جلسهٔ ۸۱، به درخواست کاربر — «آپ رو تحویل
+  دادی نصب شد اما باز نمیشود بررسی کن»): ریشه پیدا شد — APK همیشه به دامنهٔ
+  `mostafaapp.vercel.app` اشاره می‌کرد اما این دامنه از پروژهٔ Vercel جدا شده و
+  ۴۰۴ `DEPLOYMENT_NOT_FOUND` می‌دهد؛ در عوض دیپلوی خودکار Vercel روی ریپو فعال
+  است (وضعیت کامیت faa67d9 در گیت‌هاب: Vercel «Deployment has completed»،
+  2026-11-30T06:24Z) و بیلدِ به‌روز روی aliasهای پروژهٔ `mostafaapp` در تیم
+  `mehrshads-projects-97f03628` زنده است (تأیید شد: `/mobile` و `/api/items`
+  ۲۰۰، روت‌های جلسهٔ ۷۹ مثل `/api/bank/members/[id]/history` موجود — ۴۰۵ — و
+  `/api/bank/settings` ۴۰۱ JSON). اصلاح: `START_URL` در `MainActivity` به
+  `https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app/mobile`
+  تغییر کرد و نسخه به versionCode 4 / versionName 1.3 بامپ شد؛ READMEها و
+  AGENT_PROMPT هم آپدیت شدند. خروجی تأییدشده: `FamBank-v1.3.apk` (۴۶۰KB؛
+  badging، dexdump هر ۸ کلاس شامل MainActivity$1/$2، presence دامنهٔ جدید در
+  dex، apksigner v2+v3 سبز). چون رمز keystore جلسهٔ ۸۰ فقط در چت قبلی بود و
+  قابل بازیابی نبود، keystore جدید ساخته شد (SHA-256 گواهی
+  `322748b4…25e60`؛ فایل + رمز فقط در چت این جلسه) → APK جدید روی نصب قبلی
+  آپدیت نمی‌شود: اول uninstall، بعد install. اپ v1.3 دیگر صفحهٔ خطا نمی‌دهد و
+  مستقیم سایت را باز می‌کند. جزئیات جلسهٔ هشتادویک در انتهای همین فایل.
 - تشخیص + بازساخت APK (به درخواست کاربر — «آپ رو تحویل دادی نصب شد اما باز
   نمیشود بررسی کن»): ریشهٔ اصلی گزارشِ تکرارشده پیدا شد — پروداکشن از جلسهٔ ۷۳
   همچنان DOWN است (بررسی مجدد همین جلسه: 404 DEPLOYMENT_NOT_FOUND در سطح
@@ -5213,3 +5235,18 @@ HEAD محلی تأیید می‌گردد؛ توکن در هیچ فایل، remot
 - تأیید: `tsc --noEmit` سبز؛ eslint صفر خطا (فقط ۲ هشدار preexisting `<img>` برای data URL — الگوی موجود)؛ `npm run build` سبز؛ `scripts/test_session_79.mjs` روی سرور بیلد پورت ۳۱۰۰: **۲۷ PASS / صفر FAIL** (پرداخت مدیر با رسید + رد رسید غیرعکس با ۴۰۰ + GET با رسید + درخواست عضو بدون مبلغ = مبلغ قسط + مبلغ دلخواه ۱٬۵۰۰٬۰۰۰ + مبلغ صفر رد + درخواست معلق تکراری رد + تأیید → پرداخت با همان مبلغ + انتقال رسید به پرداخت وام + ثبت/حذف/اعتبارسنجی سوابق + memberHistory فقط در پاسخ ادمین + ۴۰۳ برای عضو + پاک‌سازی). رگرسیون: `scripts/test_session_78.mjs` **۲۵ PASS / صفر FAIL**. `data/db.json` بعد از تست‌ها با `git restore` به HEAD برگشت. نکتهٔ اجرا: تست سرور باید بعد از `pkill next` با بیلد تازه اجرا شود — پورت ۳۱۰۰ از جلسهٔ قبل سرور کهنه داشت که FAILهای بی‌دلیل می‌داد.
 - پروداکشن همچنان DOWN است (جلسهٔ ۷۳؛ بررسی این جلسه هم 404) — بعد از وصل‌شدن دوبارهٔ Vercel این کامیت خودکار دیپلوی می‌شود.
 - قدم بعدی اختیاری: نمایش رسیدها/سوابق در پوستهٔ موبایل مدیر (درخواست نشده)، یا آپلود رسید در فرم پرداخت چندقسطی جمعی با تقسیم مبلغ بین قسط‌ها.
+
+## جلسه ۲۰۲۶-۱۱-۳۰ (هشتادویک) — ریشهٔ قطعی «نصب شد اما باز نمی‌شود»: دامنهٔ مردهٔ APK؛ v1.3 روی alias زندهٔ Vercel
+
+درخواست کاربر (ادامهٔ گزارش جلسهٔ ۸۰): «آخرین اقدامی ک انجام برای ساخت اپ — آپ رو تحویل دادی نصب شد اما باز نمیشود بررسی کن».
+
+- **تشخیص (با شواهد زنده)**: APK فقط پوستهٔ WebView است؛ هر دو نسخهٔ ۱٫۱ و ۱٫۲ به `https://mostafaapp.vercel.app/mobile` اشاره می‌کردند و این دامنه الان ۴۰۴ `DEPLOYMENT_NOT_FOUND` می‌دهد — یعنی دامنه از پروژهٔ Vercel جدا شده و اصلاً به هیچ دیپلویی وصل نیست. در عوض اتصال Vercel↔GitHub سالم است: وضعیت کامیت `faa67d9` در گیت‌هاب «Vercel — Deployment has completed / success» در `2026-11-30T06:24:17Z` است (پروژهٔ `mostafa_app` در تیم `mehrshads-projects-97f03628`، دیپلوی `AxxwaqAX3tXyj1WRdi4tS2bTSKei`). بیلدِ به‌روز روی aliasهای پروژهٔ `mostafaapp` زنده است:
+  - `https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app` — alias برنچ main (انتخاب جدید اپ)
+  - `https://mostafaapp-mehrshads-projects-97f03628.vercel.app` — alias پروژه–تیم
+  - تازگی بیلد تأیید شد: `/mobile` و `/api/items` → ۲۰۰؛ `/api/bank/members/1/history` → ۴۰۵ (روت جلسهٔ ۷۹ وجود دارد)؛ `/api/bank/settings` → ۴۰۱ JSON. دامنهٔ `mostafa-app.vercel.app` (پروژهٔ با آندرلاین) بیلد قدیمی بدون `/mobile` سرو می‌کند و بی‌ربط است.
+  - نتیجه: اپ «باز نمی‌شد» چون WebView به دامنهٔ ۴۰۴ می‌رفت و v1.2 (درست طبق طراحی جلسهٔ ۸۰) صفحهٔ برنددار «سرور در دسترس نیست» نشان می‌داد.
+- **اصلاحات**: `MainActivity.java` — `START_URL` → `https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app/mobile` + کامنت دامنه؛ `AndroidManifest.xml` و `android/build_apk.sh` — versionCode 4 / versionName 1.3؛ `android/README.md` — دامنهٔ شروع + تاریخچهٔ نسخه‌ها؛ `README.md` و `docs/AGENT_PROMPT.md` — خط «سایت» به alias زنده با توضیح (STEPS.md دست‌نخورده — رکورد تاریخی جلسهٔ ۷۳ است). کد Next.js هیچ تغییری نکرد.
+- **keystore جدید**: رمز keystore جلسهٔ ۸۰ فقط در چت آن جلسه بود و در فضای کاری فعلی قابل بازیابی نبود (گیت، history، فایل‌ها؛ کپی‌های md5-یکسان keystore در `mostafa-apk-keystore/` و `download/` موجود بودند اما بی‌رمز بی‌استفاده‌اند). keystore قبلی به `mostafa-apk-keystore/fambank-release-legacy-v1.2.keystore` آرشیو شد و keystore جدید با همان تنظیمات (alias `fambank`، RSA 2048، ۱۰۰۰۰ روز) ساخته شد. SHA-256 گواهی جدید: `322748b4d4d7aafdbf5ef8186fc99b408fb46f2c71b042da17c5f3ce22725e60` (قبلی جلسهٔ ۸۰: `e15b5a5e…b0797b`). رمز فقط در چت این جلسه به صاحب پروژه داده شد (قانون ۶). نتیجه: امضا عوض شده → v1.3 روی نصب قبلی آپدیت نمی‌شود؛ uninstall و بعد install.
+- **خروجی و تأیید**: `FamBank-v1.3.apk` (460,087 بایت؛ SHA-256 فایل `0c7125c4…b60305`) — `aapt2 dump badging`: package `com.fambank.app`، versionCode 4 / versionName 1.3، label «فَم بانک»، minSdk 24 / targetSdk 34، فقط `INTERNET`؛ `dexdump`: هر ۸ کلاس شامل `MainActivity$1/$2`؛ رشتهٔ دامنهٔ جدید داخل dex؛ `apksigner verify` سبز (v2+v3)؛ `zipalign -c` سبز. فایل‌های `download/`: `FamBank-v1.3.apk` + `fambank-release.keystore` (keystore جدید؛ SHA-256 فایل `57c189a9…dda35f`) — `FamBank-v1.2.apk` قدیمی حذف شد (به دامنهٔ مرده اشاره می‌کرد).
+- **راهنمای نصب برای صاحب پروژه (در چت هم گفته شد)**: (۱) اپ «فَم بانک» قبلی را از گوشی پاک کن؛ (۲) `FamBank-v1.3.apk` را نصب کن؛ (۳) اپ مستقیم باز می‌شود و صفحهٔ ورود سایت را نشان می‌دهد (دیگر صفحهٔ «سرور در دسترس نیست» نیست). سنجهٔ نسخهٔ درست: Apps → فَم بانک → نسخهٔ 1.3.
+- **قدم بعدی اختیاری (مالک، در داشبورد Vercel)**: دامنهٔ کوتاه `mostafaapp.vercel.app` را دوباره به پروژهٔ در حال سرو (پروژهٔ `mostafaapp` در تیم `mehrshads-projects-97f03628`) وصل کن تا لینک کوتاه هم زنده شود؛ اپ و alias فعلی به آن وابسته نیستند. اگر آینده‌ای روز دامنهٔ alias تیم عوض شود، فقط `START_URL` در `android/src/com/fambank/app/MainActivity.java` + دو جای نسخه (manifest و `build_apk.sh`) باید بامپ/تغییر کند و جلسهٔ ۸۱ الگوی کامل را دارد.

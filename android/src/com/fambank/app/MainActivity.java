@@ -24,16 +24,21 @@ import android.widget.Toast;
 /**
  * فَم بانک — پوستهٔ اندروید (WebView) روی اپ Next.js.
  *
- * تمام منطق و داده سمت سایت است (https://mostafaapp.vercel.app)؛ این اپ فقط
- * همان را تمام‌صفحه و با آیکون/نام برند نشان می‌دهد: جاوااسکریپت و DOM storage
- * روشن، دکمهٔ برگشت گوشی به تاریخچهٔ خود اپ وصل است، پیوندهای خارجی
- * (tel:/mailto:/…) به اپ‌های دیگر سپرده می‌شوند، دانلودهای معمولی با
- * DownloadManager انجام می‌شود و اگر سایت در دسترس نباشد (مثل دورهٔ DOWN بودن
- * پروداکشن از جلسهٔ ۷۳) یک صفحهٔ فارسی برنددار با دکمهٔ «تلاش دوباره» می‌آید.
+ * تمام منطق و داده سمت سایت است (دامنهٔ زیر)؛ این اپ فقط همان را تمام‌صفحه و با
+ * آیکون/نام برند نشان می‌دهد: جاوااسکریپت و DOM storage روشن، دکمهٔ برگشت گوشی
+ * به تاریخچهٔ خود اپ وصل است، پیوندهای خارجی (tel:/mailto:/…) به اپ‌های دیگر
+ * سپرده می‌شوند، دانلودهای معمولی با DownloadManager انجام می‌شود و اگر سایت در
+ * دسترس نباشد یک صفحهٔ فارسی برنددار با دکمهٔ «تلاش دوباره» می‌آید.
+ *
+ * دامنه (نسخهٔ ۱٫۳): دامنهٔ کوتاه قدیمی `mostafaapp.vercel.app` از پروژهٔ Vercel
+ * جدا شده و ۴۰۴ می‌دهد (گزارش «نصب شد اما باز نمی‌شود»؛ جلسهٔ ۸۱) — بیلد زندهٔ
+ * همین ریپو روی alias برنچِ main پروژه سرو می‌شود؛ این alias با هر پوش به main
+ * خودش به‌روز می‌شود.
  */
 public class MainActivity extends Activity {
 
-    private static final String START_URL = "https://mostafaapp.vercel.app/mobile";
+    private static final String START_URL =
+            "https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app/mobile";
 
     private WebView webView;
 

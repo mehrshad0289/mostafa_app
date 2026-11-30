@@ -8,7 +8,7 @@
 ریپو (پابلیک):
 https://github.com/mehrshad0289/mostafa_app.git
 شاخه: main
-سایت: https://mostafaapp.vercel.app
+سایت: https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app (دامنهٔ کوتاه mostafaapp.vercel.app از جلسهٔ ۸۱ جدا است و ۴۰۴ می‌دهد — جزئیات در HANDOFF)
 
 قبل از هر کار این فایل‌ها را بخوان:
 - docs/HANDOFF.md

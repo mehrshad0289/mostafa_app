@@ -2,7 +2,9 @@
 
 وب‌اپلیکیشن Next.js؛ یادداشت‌ها، فم بانک و دو لایه ادمین/عضو؛ داده در Supabase PostgreSQL (محلی بدون متغیرها: فایل).
 
-- سایت: https://mostafaapp.vercel.app
+- سایت (از جلسهٔ ۸۱): https://mostafaapp-git-main-mehrshads-projects-97f03628.vercel.app
+  (دامنهٔ کوتاه `mostafaapp.vercel.app` فعلاً از پروژهٔ Vercel جدا است و ۴۰۴ می‌دهد؛
+  اگر در داشبورد Vercel دوباره وصل شود هر دو آدرس کار می‌کنند)
 - گیت‌هاب: https://github.com/mehrshad0289/mostafa_app
 
 ## بخش‌ها
