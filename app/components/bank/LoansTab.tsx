@@ -42,6 +42,13 @@ const LOAN_STATUS_TONE: Record<BankLoan["status"], string> = {
   cancelled: "border-amber-200 text-amber-700 dark:border-amber-900 dark:text-amber-400",
 };
 
+/** جلسه ۹۱ — نام گروه‌های وام برای متن راهنما و کارت‌ها */
+const GROUP_LABELS: Record<"active" | "settled" | "cancelled", string> = {
+  active: "در جریان",
+  settled: "تسویه‌شده",
+  cancelled: "لغوشده",
+};
+
 function faNum(value: number): string {
   return value.toLocaleString("fa-IR");
 }
@@ -135,6 +142,15 @@ export default function LoansTab({
    */
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  /**
+   * جلسه ۹۱ — گروه باز وام‌ها: «در جریان» (پیش‌فرض) یا «تسویه‌شده» یا «لغوشده».
+   * کارت هر گروه لمس‌شدنی است: لمس کارت، فهرست وام‌های آن گروه را می‌آورد (سطح ۱)
+   * و لمس هر وام در فهرست، اطلاعات کامل همان وام را باز می‌کند (سطح ۲).
+   */
+  const [groupOpen, setGroupOpen] = useState<
+    "active" | "settled" | "cancelled"
+  >("active");
+
   const sorted = useMemo(() => {
     if (!hydrated) return [];
     return [...loans].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -149,6 +165,29 @@ export default function LoansTab({
       ).includes(q),
     );
   }, [sorted, query]);
+
+  /** جلسه ۹۱ — تقسیم وام‌ها به سه گروه بر اساس وضعیت؛ وام‌هایی که تسویه می‌شوند
+   *  (همهٔ اقساط پرداخت شود یا مدیر وضعیت را تسویه‌شده کند) خودکار به گروه
+   *  «تسویه‌شده» می‌روند و آنجا با جزئیات کامل در دسترس‌اند */
+  const activeLoans = useMemo(
+    () => filtered.filter((l) => l.status === "active"),
+    [filtered],
+  );
+  const settledLoans = useMemo(
+    () => filtered.filter((l) => l.status === "paid"),
+    [filtered],
+  );
+  const cancelledLoans = useMemo(
+    () => filtered.filter((l) => l.status === "cancelled"),
+    [filtered],
+  );
+
+  /** جلسه ۹۱ — باز کردن گروه؛ جابه‌جایی گروه، جزئیات وام باز را هم می‌بندد */
+  function toggleGroup(group: "active" | "settled" | "cancelled") {
+    setExpandedId(null);
+    setPaymentForm(null);
+    setGroupOpen(group);
+  }
 
   /** باز کردن فرم پرداخت — جلسه ۷۹: از یک قسط مشخص (شمارهٔ قسط) یا از اولین قسط پرداخت‌نشده؛
    *  مبلغ جمع قسط‌های انتخابی خودکار پر می‌شود و همچنان به‌عنوان مبلغ دلخواه قابل ویرایش است */
@@ -223,12 +262,16 @@ export default function LoansTab({
           receiptText: paymentForm.receiptKind === "text" ? paymentForm.receiptText : "",
         }),
       });
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json()) as { error?: string; status?: string };
       if (!response.ok) {
         setError(data.error || "ثبت پرداخت ناموفق بود.");
         return;
       }
       setPaymentForm(null);
+      // جلسه ۹۱ — اگر با این پرداخت وام تسویه شد، به کاربر اطلاع داده می‌شود
+      if (data.status === "paid") {
+        setNotice("پرداخت ثبت شد؛ وام تسویه شد و به گروه «وام‌های تسویه‌شده» رفت.");
+      }
       onRefresh();
     } catch {
       setError("ارتباط با سرور ناموفق بود.");
@@ -261,6 +304,8 @@ export default function LoansTab({
 
   async function confirmDeletePayment() {
     if (!deletingPayment) return;
+    const wasSettledLoan =
+      loans.find((l) => l.id === deletingPayment.loanId)?.status === "paid";
     setBusy(true);
     setError("");
     try {
@@ -270,12 +315,16 @@ export default function LoansTab({
         )}`,
         { method: "DELETE" },
       );
+      const data = (await response.json()) as { error?: string; status?: string };
       if (!response.ok) {
-        const data = (await response.json()) as { error?: string };
         setError(data.error || "حذف پرداخت ناموفق بود.");
         return;
       }
       setDeletingPayment(null);
+      // جلسه ۹۱ — اگر حذف پرداخت، وام تسویه‌شده را به «در جریان» برگرداند اطلاع داده می‌شود
+      if (wasSettledLoan && data.status === "active") {
+        setNotice("پرداخت حذف شد؛ وام از گروه «تسویه‌شده» به «در جریان» برگشت.");
+      }
       onRefresh();
     } catch {
       setError("ارتباط با سرور ناموفق بود.");
@@ -348,34 +397,111 @@ export default function LoansTab({
     return { unsettledTotal, inProgressRemaining, inProgressCount, settledPaid, settledCount };
   }, [sorted]);
 
+  /** جلسه ۹۱ — وام‌های گروه باز برای جدول (سطح ۱: فهرست وام‌ها؛ سطح ۲: جزئیات با لمس ردیف) */
+  const shownLoans =
+    groupOpen === "active"
+      ? activeLoans
+      : groupOpen === "settled"
+        ? settledLoans
+        : cancelledLoans;
+
+  /** پیام خالی بودن گروه باز — با توجه به جست‌وجوی فعال */
+  const groupEmptyText = query.trim()
+    ? "وامی مطابق جست‌وجو در این گروه پیدا نشد."
+    : groupOpen === "active"
+      ? "وام در جریانی وجود ندارد؛ وام‌هایی که همهٔ اقساطشان پرداخت شود به‌طور خودکار به گروه «تسویه‌شده» می‌روند."
+      : groupOpen === "settled"
+        ? "وام تسویه‌شده‌ای وجود ندارد؛ با پرداخت همهٔ اقساط، وام خودکار به این گروه می‌آید."
+        : "وام لغوشده‌ای وجود ندارد.";
+
   return (
     <div className="space-y-4">
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-primary-200 bg-primary-50/60 p-4 shadow-sm dark:border-primary-900 dark:bg-primary-950/40">
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            کل وام‌های پرداختی
-          </p>
-          <p className="mt-1 text-lg font-bold text-primary-700 sm:text-xl dark:text-primary-300">
+        <button
+          type="button"
+          onClick={() => toggleGroup("active")}
+          aria-expanded={groupOpen === "active"}
+          className={`rounded-2xl border p-4 text-right shadow-sm transition-colors ${
+            groupOpen === "active"
+              ? "border-primary-500 bg-primary-50 dark:border-primary-600 dark:bg-primary-950/60"
+              : "border-primary-200 bg-primary-50/60 hover:border-primary-400 dark:border-primary-900 dark:bg-primary-950/40"
+          }`}
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              وام‌های در جریان ({faNum(activeLoans.length)} وام)
+            </span>
+            <span
+              aria-hidden
+              className={`text-[10px] text-zinc-400 transition-transform ${
+                groupOpen === "active" ? "rotate-180" : ""
+              }`}
+            >
+              ▼
+            </span>
+          </span>
+          <span className="mt-1 block text-lg font-bold text-primary-700 sm:text-xl dark:text-primary-300">
             {toMoney(totals.unsettledTotal)}
-          </p>
-          <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-            {totals.inProgressCount > 0
-              ? `مجموع وام‌های هنوز تسویه‌نشده (${faNum(totals.inProgressCount)} وام در جریان) — مانده بازپرداخت: ${toMoney(totals.inProgressRemaining)}`
-              : "وام تسویه‌نشده‌ای وجود ندارد"}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/40">
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">کل مبالغ تسویه‌شده</p>
-          <p className="mt-1 text-lg font-bold text-emerald-700 sm:text-xl dark:text-emerald-300">
+          </span>
+          <span className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+            کل وام‌های پرداختی — مانده بازپرداخت: {toMoney(totals.inProgressRemaining)}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleGroup("settled")}
+          aria-expanded={groupOpen === "settled"}
+          className={`rounded-2xl border p-4 text-right shadow-sm transition-colors ${
+            groupOpen === "settled"
+              ? "border-emerald-500 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950/60"
+              : "border-emerald-200 bg-emerald-50/60 hover:border-emerald-400 dark:border-emerald-900 dark:bg-emerald-950/40"
+          }`}
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              وام‌های تسویه‌شده ({faNum(settledLoans.length)} وام)
+            </span>
+            <span
+              aria-hidden
+              className={`text-[10px] text-zinc-400 transition-transform ${
+                groupOpen === "settled" ? "rotate-180" : ""
+              }`}
+            >
+              ▼
+            </span>
+          </span>
+          <span className="mt-1 block text-lg font-bold text-emerald-700 sm:text-xl dark:text-emerald-300">
             {toMoney(totals.settledPaid)}
-          </p>
-          <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-            {totals.settledCount > 0
-              ? `${faNum(totals.settledCount)} وام تسویه‌شده`
-              : "وام تسویه‌شده‌ای وجود ندارد"}
-          </p>
-        </div>
+          </span>
+          <span className="mt-1 block text-[11px] text-zinc-500 dark:text-zinc-400">
+            کل مبالغ تسویه‌شده — با لمس، اول فهرست هر وام و بعد جزئیات کاملش باز می‌شود
+          </span>
+        </button>
       </section>
+      {cancelledLoans.length > 0 && (
+        <button
+          type="button"
+          onClick={() => toggleGroup("cancelled")}
+          aria-expanded={groupOpen === "cancelled"}
+          className={`mt-3 flex w-full items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-right shadow-sm transition-colors ${
+            groupOpen === "cancelled"
+              ? "border-amber-500 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/60"
+              : "border-amber-200 bg-amber-50/60 hover:border-amber-400 dark:border-amber-900 dark:bg-amber-950/40"
+          }`}
+        >
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            وام‌های لغوشده ({faNum(cancelledLoans.length)} وام)
+          </span>
+          <span
+            aria-hidden
+            className={`text-[10px] text-zinc-400 transition-transform ${
+              groupOpen === "cancelled" ? "rotate-180" : ""
+            }`}
+          >
+            ▼
+          </span>
+        </button>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -534,16 +660,16 @@ export default function LoansTab({
       )}
 
       <p className="text-xs text-zinc-500">
-        {faNum(filtered.length)} از {faNum(loans.length)} وام — با لمس هر ردیف،
-        جزئیات و جدول اقساط باز می‌شود.
+        {faNum(shownLoans.length)} وام در گروه «{GROUP_LABELS[groupOpen]}» — با
+        لمس هر وام، اطلاعات کامل و جدول اقساط باز می‌شود.
       </p>
 
-      {filtered.length === 0 ? (
+      {loans.length === 0 ? (
         <p className="text-sm text-zinc-500">
-          {loans.length === 0
-            ? "هنوز وامی ثبت نشده است؛ با «ثبت وام» شروع کنید."
-            : "وامی مطابق جست‌وجو پیدا نشد."}
+          هنوز وامی ثبت نشده است؛ با «ثبت وام» شروع کنید.
         </p>
+      ) : shownLoans.length === 0 ? (
+        <p className="text-sm text-zinc-500">{groupEmptyText}</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
           <table className="w-full min-w-[640px] text-right text-sm">
@@ -552,12 +678,14 @@ export default function LoansTab({
                 <th className="px-4 py-3 font-medium">عضو</th>
                 <th className="px-4 py-3 font-medium">تاریخ ثبت</th>
                 <th className="px-4 py-3 font-medium">اقساط</th>
-                <th className="px-4 py-3 font-medium">مانده</th>
+                <th className="px-4 py-3 font-medium">
+                  {groupOpen === "settled" ? "پرداخت‌شده" : "مانده"}
+                </th>
                 <th className="px-4 py-3 font-medium">وضعیت</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((loan) => {
+              {shownLoans.map((loan) => {
             const paid = loanPaid(loan);
             const remaining = loanRemaining(loan);
             // جلسه ۷۸ — اقساط پرداخت‌نشده برای ثبت هم‌زمان چند قسط
@@ -613,7 +741,7 @@ export default function LoansTab({
                     {faNum(loan.installmentCount)}
                   </td>
                   <td className="px-4 py-3 text-xs font-semibold">
-                    {toMoney(remaining)}
+                    {toMoney(groupOpen === "settled" ? paid : remaining)}
                   </td>
                   <td className="px-4 py-3">
                     <span

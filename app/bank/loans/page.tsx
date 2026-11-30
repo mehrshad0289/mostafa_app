@@ -16,7 +16,7 @@ export default function BankLoansPage() {
     <AdminShell>
       <BankSection
         title="وام‌ها و اقساط"
-        subtitle="فهرست جدولی وام‌ها — جزئیات هر وام با لمس ردیف باز می‌شود"
+        subtitle="وام‌های در جریان و تسویه‌شده — لمس کارت هر گروه، فهرست وام‌ها را می‌آورد و لمس هر وام، اطلاعات کاملش را باز می‌کند"
         icon="banknote"
         loading={loading}
         error={error}
