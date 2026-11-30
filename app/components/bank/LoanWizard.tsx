@@ -15,9 +15,12 @@ import {
   jalaliToDate,
   loanTotals,
   makeSchedule,
+  normalizeDigits,
   parseAmount,
 } from "@/lib/bank";
+import { amountToPersianWords } from "@/lib/amount-words";
 import type { BankMember } from "@/lib/db";
+import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import StepStepper, { type WizardStep } from "./StepStepper";
 import { pickReceipt } from "./receiptClient";
@@ -64,6 +67,14 @@ function isoToJalaliText(iso: string): string {
   const parts = jalaliParts(new Date(iso));
   if (!parts.year) return "";
   return `${parts.year}/${String(parts.month).padStart(2, "0")}/${String(parts.day).padStart(2, "0")}`;
+}
+
+/** مبلغ‌های جدول اقساط دستی — همان پارس makeSchedule؛ برای خط جمع/به‌حروف زیر فیلد */
+function manualAmounts(text: string): number[] {
+  return normalizeDigits(text)
+    .split(/[\n,،]+/)
+    .map((x) => Number(x.replace(/[\u066c\u060c\s]/g, "").trim()))
+    .filter((x) => Number.isFinite(x) && x > 0);
 }
 
 export const WIZARD_STEPS: WizardStep[] = [
@@ -385,23 +396,21 @@ export default function LoanWizard({ members, onDone, onCancel }: LoanWizardProp
             </label>
             <label className="space-y-1 text-xs text-zinc-500">
               اصل وام (تومان) *
-              <input
-                inputMode="numeric"
+              <AmountInput
                 value={principal}
-                onChange={(e) => updateBeforeFinalize(setPrincipal, e.target.value)}
+                onChange={(next) => updateBeforeFinalize(setPrincipal, next)}
+                inputClass={`${inputClass} w-full`}
                 placeholder="۱۰٬۰۰۰٬۰۰۰"
                 required
-                className={`${inputClass} w-full`}
               />
             </label>
             <label className="space-y-1 text-xs text-zinc-500">
               سود وام (تومان)
-              <input
-                inputMode="numeric"
+              <AmountInput
                 value={interestAmount}
-                onChange={(e) => updateBeforeFinalize(setInterestAmount, e.target.value)}
+                onChange={(next) => updateBeforeFinalize(setInterestAmount, next)}
+                inputClass={`${inputClass} w-full`}
                 placeholder="۰ = بدون سود"
-                className={`${inputClass} w-full`}
               />
             </label>
             <label className="space-y-1 text-xs text-zinc-500">
@@ -535,6 +544,14 @@ export default function LoanWizard({ members, onDone, onCancel }: LoanWizardProp
                     placeholder="۲٬۰۰۰٬۰۰۰، ۲٬۰۰۰٬۰۰۰، ۲٬۰۰۰٬۰۰۰…"
                     className={`${inputClass} w-full`}
                   />
+                  {manualAmounts(manualText).length > 0 && (
+                    <span className="block text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
+                      جمع مبلغ‌ها: {toMoney(manualAmounts(manualText).reduce((a, b) => a + b, 0))} (
+                      {faNum(manualAmounts(manualText).length)} قسط) — به حروف:{" "}
+                      {amountToPersianWords(manualAmounts(manualText).reduce((a, b) => a + b, 0))}{" "}
+                      تومان
+                    </span>
+                  )}
                 </label>
               )}
             </div>

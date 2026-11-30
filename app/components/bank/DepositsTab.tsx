@@ -9,6 +9,7 @@ import {
 } from "@/lib/bank";
 import { isWithdrawType } from "@/lib/deposit-types";
 import type { BankDeposit, BankDepositType, BankLoan, BankLoanPayment, BankMember, BankSettings } from "@/lib/db";
+import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
 import { downloadCsv } from "./csv";
@@ -883,12 +884,11 @@ export default function DepositsTab({
             </label>
             <label className="space-y-1 text-xs text-zinc-500">
               مبلغ (تومان) *
-              <input
-                inputMode="numeric"
+              <AmountInput
                 value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                onChange={(next) => setForm({ ...form, amount: next })}
+                inputClass={`${inputClass} w-full`}
                 required
-                className={`${inputClass} w-full`}
               />
             </label>
             {form.direction === "deposit" && form.type === "share" && (

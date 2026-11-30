@@ -5,6 +5,7 @@ import type { ChangeEvent } from "react";
 import { jalaliParts, parseAmount } from "@/lib/bank";
 import ClayIcon, { type ClayIconName } from "@/app/components/mobile/ClayIcon";
 import type { BankSettings, DepositAccount } from "@/lib/db";
+import AmountInput from "./AmountInput";
 import AppearanceSettings from "./AppearanceSettings";
 import AdminSelectiveBackup from "./AdminSelectiveBackup";
 
@@ -422,14 +423,13 @@ export default function SettingsTab({ settings, onRefresh }: SettingsTabProps) {
           مبنای محاسبه تعهد ماهانه اعضا و دکمه «پرداخت سهم ماهانه» است.
         </p>
         <form onSubmit={saveAmount} className="flex flex-wrap items-center gap-2">
-          <input
-            inputMode="numeric"
+          <AmountInput
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(next) => setAmount(next)}
+            inputClass={inputClass}
+            className="w-48"
             placeholder="۱٬۰۰۰٬۰۰۰"
-            className={`${inputClass} w-48`}
           />
-          <span className="text-xs text-zinc-500">تومان</span>
           <button
             type="submit"
             disabled={busy}

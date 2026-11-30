@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import AdminShell from "@/app/components/admin/AdminShell";
 import ClayIcon, { type ClayIconName, type ClayTone } from "@/app/components/mobile/ClayIcon";
 import { jalaliParts, parseAmount } from "@/lib/bank";
+import AmountInput from "@/app/components/bank/AmountInput";
 import type { BankMember, LoanPayoutAccount, LoanRequest, PaymentRequest } from "@/lib/db";
 
 function faMoney(value: number): string {
@@ -580,10 +581,10 @@ export default function AdminRequestsPage() {
             >
               <label className="block space-y-1 text-xs text-zinc-500">
                 مبلغ تسهیلات (تومان)
-                <input
+                <AmountInput
                   value={editAmount}
-                  onChange={(e) => setEditAmount(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                  onChange={(next) => setEditAmount(next)}
+                  inputClass="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
                   required
                 />
               </label>
@@ -662,10 +663,10 @@ export default function AdminRequestsPage() {
             >
               <label className="block space-y-1 text-xs text-zinc-500">
                 سود وام (تومان)
-                <input
+                <AmountInput
                   value={approveInterest}
-                  onChange={(e) => setApproveInterest(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                  onChange={(next) => setApproveInterest(next)}
+                  inputClass="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
                   placeholder="۰ = بدون سود"
                 />
               </label>

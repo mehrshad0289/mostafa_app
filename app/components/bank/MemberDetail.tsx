@@ -16,6 +16,7 @@ import type {
   BankMemberHistoryEntry,
 } from "@/lib/db";
 import { BANK_DEPOSIT_TYPES } from "@/lib/deposit-types";
+import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
 
@@ -593,20 +594,18 @@ export default function MemberDetail({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="space-y-1 text-xs text-zinc-500">
                     طلب عضو (تومان) — مبنای محاسبه: اعتبار (جمع واریزی سهام)
-                    <input
-                      inputMode="numeric"
+                    <AmountInput
                       value={claim}
-                      onChange={(e) => setClaim(e.target.value)}
-                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                      onChange={(next) => setClaim(next)}
+                      inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                     />
                   </label>
                   <label className="space-y-1 text-xs text-zinc-500">
                     بدهی عضو (تومان) — مبنای محاسبه: مانده وام‌ها + مانده تعهد
-                    <input
-                      inputMode="numeric"
+                    <AmountInput
                       value={debt}
-                      onChange={(e) => setDebt(e.target.value)}
-                      className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                      onChange={(next) => setDebt(next)}
+                      inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                     />
                   </label>
                 </div>
@@ -865,13 +864,12 @@ export default function MemberDetail({
                           </label>
                           <label className="space-y-1 text-xs text-zinc-500">
                             مبلغ (تومان)
-                            <input
-                              inputMode="numeric"
+                            <AmountInput
                               value={depositEdit.amount}
-                              onChange={(e) =>
-                                setDepositEdit({ ...depositEdit, amount: e.target.value })
+                              onChange={(next) =>
+                                setDepositEdit({ ...depositEdit, amount: next })
                               }
-                              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                              inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
                             />
                           </label>
                           <label className="space-y-1 text-xs text-zinc-500">
@@ -1020,14 +1018,11 @@ export default function MemberDetail({
                 </label>
                 <label className="space-y-1 text-xs text-zinc-500">
                   مبلغ (تومان) — اختیاری
-                  <input
-                    inputMode="numeric"
+                  <AmountInput
                     value={historyForm.amount}
-                    onChange={(e) =>
-                      setHistoryForm({ ...historyForm, amount: e.target.value })
-                    }
+                    onChange={(next) => setHistoryForm({ ...historyForm, amount: next })}
+                    inputClass={`${inputClass} w-full`}
                     placeholder="خالی = بدون مبلغ"
-                    className={`${inputClass} w-full`}
                   />
                 </label>
               </div>

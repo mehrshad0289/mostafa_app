@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter } from "next/navigation";
 import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, shareDeadlineState } from "@/lib/bank";
 import { pickReceipt } from "./bank/receiptClient";
+import AmountInput from "./bank/AmountInput";
 import StepStepper from "./bank/StepStepper";
 import { isWithdrawType } from "@/lib/deposit-types";
 import ClayIcon, { toneForIcon, type ClayIconName } from "@/app/components/mobile/ClayIcon";
@@ -1486,7 +1487,12 @@ export default function DashboardView({
                         <span className="mr-1">💵</span>
                         <label className="block space-y-1">
                           مبلغ درخواستی (تومان)
-                          <input value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} className={inputClass} required />
+                          <AmountInput
+                            value={loanAmount}
+                            onChange={(next) => setLoanAmount(next)}
+                            inputClass={inputClass}
+                            required
+                          />
                         </label>
                         <button
                           type="button"
@@ -1795,7 +1801,12 @@ export default function DashboardView({
           <form onSubmit={submitSharePayment} className="space-y-3">
             <label className="block space-y-1 text-xs text-zinc-500">
               مبلغ پرداخت (تومان)
-              <input value={shareAmount} onChange={(e) => setShareAmount(e.target.value)} className={inputClass} required />
+              <AmountInput
+                value={shareAmount}
+                onChange={(next) => setShareAmount(next)}
+                inputClass={inputClass}
+                required
+              />
             </label>
             <label className="block space-y-1 text-xs text-zinc-500">
               عکس رسید — اختیاری (همهٔ فرمت‌های عکس؛ عکس‌های بزرگ خودکار فشرده می‌شوند)
@@ -1832,12 +1843,11 @@ export default function DashboardView({
             {/* جلسه ۷۹ — مبلغ دلخواه: پیش‌فرض مبلغ خود قسط، قابل ویرایش (مثلاً چند قسط با هم) */}
             <label className="block space-y-1 text-xs text-zinc-500">
               مبلغ پرداخت (تومان) — پیش‌فرض مبلغ قسط است؛ می‌توانید مبلغ دلخواه بدهید
-              <input
-                inputMode="numeric"
+              <AmountInput
                 value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
+                onChange={(next) => setPayAmount(next)}
+                inputClass={inputClass}
                 placeholder="مبلغ دلخواه (تومان)"
-                className={inputClass}
               />
             </label>
             <label className="block space-y-1 text-xs text-zinc-500">

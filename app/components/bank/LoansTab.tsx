@@ -11,6 +11,7 @@ import {
   parseAmount,
 } from "@/lib/bank";
 import type { BankLoan, BankLoanDeposit, BankMember } from "@/lib/db";
+import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
 import { pickReceipt } from "./receiptClient";
@@ -840,14 +841,13 @@ export default function LoansTab({
                       </label>
                       <label className="space-y-1 text-xs text-zinc-500">
                         مبلغ دلخواه (تومان)
-                        <input
-                          inputMode="numeric"
+                        <AmountInput
                           value={paymentForm.amount}
-                          onChange={(e) =>
-                            setPaymentForm({ ...paymentForm, amount: e.target.value })
+                          onChange={(next) =>
+                            setPaymentForm({ ...paymentForm, amount: next })
                           }
+                          inputClass={`${inputClass} w-full`}
                           placeholder="جمع قسط‌های انتخابی؛ قابل ویرایش"
-                          className={`${inputClass} w-full`}
                         />
                       </label>
                       <label className="space-y-1 text-xs text-zinc-500">
