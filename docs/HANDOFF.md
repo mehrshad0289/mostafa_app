@@ -6751,3 +6751,38 @@ periodKey، totalDeposited هم‌ارز — همه PASS. ۲) اسکریپت م�
 (زینب/کبری/صغری/قمر/عصمت/مهتاب/مصطفی بدهی وام دارند). ستون‌های تعهد/وضعیت همه
 مطابق انتظار. نکتهٔ باز جلسهٔ ۹۹/۱۰۰ (باگ تقویم فرم «ثبت رکورد جدید» MemberDetail)
 همچنان باز است. **بدون تغییر کد** — فقط یک PATCH داده و HANDOFF.
+
+## جلسهٔ ۱۱۰ — ساخت APK نسخهٔ ۱٫۴ برای انتشار بین اعضا (درخواست: «فایل apk رو بهم بدی بفرستم برای یوزرها»)
+
+**بستر:** پوستهٔ WebView `android/` (جلسه‌های ۷۷/۸۰-۸۱) بدون تغییر کد جاوا —
+URL شروع همان alias زندهٔ Vercel + `/mobile` (MainActivity.java دست نخورد)؛
+فقط نسخه از `versionCode 4 / versionName 1.3` به **`versionCode 5 / versionName 1.4`**
+بالا رفت (هم در `AndroidManifest.xml` هم در فلگ‌های aapt2 link در
+`android/build_apk.sh`؛ README هم به‌روز شد).
+
+**فراهم‌سازی ابزار از نو (فضای کاری بازیافت شده بود):** مسیرهای پیش‌فرض
+اسکریپت `/home/z/my-project/android-tools/` خالی شده بودند — دوباره ساخته شد:
+`ecj.jar` 3.36.0 از Maven Central، `android-14/` (build-tools r34؛ aapt2
+2.19-10229193 + d8 + zipalign + apksigner) از `build-tools_r34-linux.zip` و
+`android-34/android.jar` از `platform-34-ext7_r03.zip` (نام‌های درست از
+repository2-3.xml گوگل؛ تلاش اول با نام اشتباه platform-34_r02.zip خطای ۴۰۴ داد).
+
+**keystore جدید (نکتهٔ مهم):** keystore نسخهٔ ۱٫۳ و رمز آن هم با بازیافت فضای
+کاری از بین رفته بود (فقط در چت جلسهٔ قبل بود و فایل در فضای کاریِ بازیافت‌شونده).
+GEN_KEYSTORE=1 keystore تازه ساخت (`/home/z/my-project/mostafa-apk-keystore/fambank-release.keystore`)
+— رمز فقط در چت این جلسه به صاحب پروژه داده شد (قانون ۶: در گیت/دوکیومنت نیست) و
+**کپی keystore در پوشهٔ download هم تحویل شد تا صاحب پروژه خودش نگه دارد** —
+برای هر آپدیت بعدی APK باید همین keystore و رمز باشد. اثر انگشت گواهی SHA-256:
+`c575ea4d…6f58a` (کامل در README). **چون امضا عوض شده، APK ۱٫۴ روی نصب قبلی
+آپدیت نمی‌شود — کاربرِ نسخه‌های قبل باید اول uninstall کند.**
+
+**خروجی و راستی‌آزمایی:** `FamBank-v1.4.apk` (~۴۶۰KB) — apksigner verify:
+v2+v3 سبز (v1 خاموش)، badging: `com.fambank.app` / versionCode 5 / versionName
+1.4 / minSdk 24 (اندروید ۷+) / targetSdk 34 / فقط مجوز INTERNET / برچسب
+«فَم بانک» / launchable `com.fambank.app.MainActivity` / آیکون adaptive؛
+dexdump: هر ۸ کلاس موجود (MainActivity + $1/$2 + R*) — باگ کرش جلسهٔ ۷۷ نیست.
+کپی نهایی: `download/FamBank-v1.4.apk` + `download/fambank-release.keystore`.
+
+**بدون تغییر کد سایت و بدون تاثیر روی دیپلوی** — `android/` جزو بیلد Next.js
+نیست. نکتهٔ باز جلسهٔ ۹۹/۱۰۰ (باگ تقویم فرم «ثبت رکورد جدید» MemberDetail)
+همچنان باز است.
