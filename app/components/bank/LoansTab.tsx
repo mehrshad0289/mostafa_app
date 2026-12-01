@@ -154,6 +154,8 @@ export default function LoansTab({
   const [groupOpen, setGroupOpen] = useState<
     "active" | "settled" | "cancelled"
   >("active");
+  /** جلسهٔ ۱۰۳ — شمارهٔ قسط‌های تیک‌خورده برای پرداخت گروهی (فقط برای وام باز جدول اقساط) */
+  const [selectedInst, setSelectedInst] = useState<number[]>([]);
 
   const sorted = useMemo(() => {
     if (!hydrated) return [];
@@ -190,6 +192,7 @@ export default function LoansTab({
   function toggleGroup(group: "active" | "settled" | "cancelled") {
     setExpandedId(null);
     setPaymentForm(null);
+    setSelectedInst([]);
     setGroupOpen(group);
   }
 
@@ -276,6 +279,95 @@ export default function LoansTab({
       // جلسه ۹۱ — اگر با این پرداخت وام تسویه شد، به کاربر اطلاع داده می‌شود
       if (data.status === "paid") {
         setNotice("پرداخت ثبت شد؛ وام تسویه شد و به گروه «وام‌های تسویه‌شده» رفت.");
+      }
+      onRefresh();
+    } catch {
+      setError("ارتباط با سرور ناموفق بود.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** جلسهٔ ۱۰۳ — پرداخت فوری یک قسط با یک کلیک (بدون فرم) به درخواست کاربر:
+   *  «برای پرداخت با سررسید نیاز به پر کردن صفحه نباشد و خودکار با زدن دکمه پرداخت
+   *  قسط پرداخت شود» — مبلغ = مبلغ خود قسط یا باقی‌مانده‌اش اگر ناقص است، تاریخ =
+   *  امروز، یادداشت خودکار. برای مبلغ/تاریخ دلخواه از «پرداخت با جزئیات» استفاده می‌شود. */
+  async function quickPay(
+    loan: BankLoan,
+    inst: { number: number; amount: number; remaining: number },
+  ) {
+    if (!(inst.remaining > 0)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/bank/loans/${loan.id}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: inst.remaining,
+          note: `پرداخت قسط ${faNum(inst.number)}`,
+        }),
+      });
+      const data = (await response.json()) as { error?: string; status?: string };
+      if (!response.ok) {
+        setError(data.error || "ثبت پرداخت ناموفق بود.");
+        return;
+      }
+      setSelectedInst((prev) => prev.filter((n) => n !== inst.number));
+      if (data.status === "paid") {
+        setNotice(
+          `قسط ${faNum(inst.number)} پرداخت شد؛ وام تسویه شد و به گروه «وام‌های تسویه‌شده» رفت.`,
+        );
+      } else {
+        setNotice(`قسط ${faNum(inst.number)} پرداخت شد.`);
+      }
+      onRefresh();
+    } catch {
+      setError("ارتباط با سرور ناموفق بود.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** جلسهٔ ۱۰۳ — پرداخت گروهی قسط‌های تیک‌خورده در یک پرداخت (به درخواست کاربر:
+   *  «بتواند انتخاب کند یک یا چند قسط رو پرداخت کند») — جمع مبالغ، یادداشت خودکار */
+  async function quickPaySelected(loan: BankLoan) {
+    const chosen = installmentStatuses(loan).filter(
+      (inst) => !inst.paid && selectedInst.includes(inst.number),
+    );
+    if (!chosen.length) {
+      setSelectedInst([]);
+      return;
+    }
+    const sum = chosen.reduce((acc, inst) => acc + inst.remaining, 0);
+    const nums = chosen.map((inst) => inst.number).sort((a, b) => a - b);
+    const consecutive = nums[nums.length - 1] - nums[0] + 1 === nums.length;
+    const note =
+      nums.length === 1
+        ? `پرداخت قسط ${faNum(nums[0])}`
+        : consecutive
+          ? `پرداخت قسط ${faNum(nums[0])} تا ${faNum(nums[nums.length - 1])}`
+          : `پرداخت قسط ${nums.map(faNum).join(" و ")}`;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/bank/loans/${loan.id}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: sum, note }),
+      });
+      const data = (await response.json()) as { error?: string; status?: string };
+      if (!response.ok) {
+        setError(data.error || "ثبت پرداخت ناموفق بود.");
+        return;
+      }
+      setSelectedInst([]);
+      if (data.status === "paid") {
+        setNotice(
+          `${note} ثبت شد؛ وام تسویه شد و به گروه «وام‌های تسویه‌شده» رفت.`,
+        );
+      } else {
+        setNotice(`${note} ثبت شد (جمع ${toMoney(sum)}).`);
       }
       onRefresh();
     } catch {
@@ -697,6 +789,14 @@ export default function LoansTab({
             const unpaidInstallments = installmentStatuses(loan).filter(
               (inst) => !inst.paid,
             );
+            // جلسهٔ ۱۰۳ — قسط‌های تیک‌خورده و جمع‌شان برای پرداخت گروهی
+            const bulkChosen = unpaidInstallments.filter((inst) =>
+              selectedInst.includes(inst.number),
+            );
+            const bulkSum = bulkChosen.reduce(
+              (sum, inst) => sum + inst.remaining,
+              0,
+            );
             const selectedCount = paymentForm?.loanId === loan.id
               ? Math.max(1, Math.floor(parseAmount(paymentForm.count || "1")))
               : 1;
@@ -725,7 +825,10 @@ export default function LoansTab({
             return (
               <Fragment key={loan.id}>
                 <tr
-                  onClick={() => setExpandedId(open ? null : loan.id)}
+                  onClick={() => {
+                    setExpandedId(open ? null : loan.id);
+                    setSelectedInst([]);
+                  }}
                   className={`cursor-pointer border-t border-zinc-200 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/60 ${
                     open ? "bg-primary-50/50 dark:bg-primary-950/30" : ""
                   }`}
@@ -832,9 +935,9 @@ export default function LoansTab({
                   <button
                     type="button"
                     onClick={() => openPayment(loan)}
-                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-emerald-500"
+                    className="rounded-xl border border-emerald-200 px-3 py-1.5 text-xs text-emerald-700 transition-colors hover:border-emerald-400 dark:border-emerald-900 dark:text-emerald-400"
                   >
-                    ثبت پرداخت قسط
+                    پرداخت با جزئیات (مبلغ/تاریخ دلخواه)
                   </button>
                   <button
                     type="button"
@@ -923,16 +1026,45 @@ export default function LoansTab({
                   </div>
                 )}
 
-                {/* جلسه ۸۲ — جدول اقساط همیشه کامل باز است؛ سررسید هر قسط پرداخت‌نشده
-                    خودش دکمهٔ پرداخت است (به درخواست کاربر: «با زدن سررسید پرداخت کند») */}
-                <div className="space-y-1">
+                {/* جلسهٔ ۱۰۳ — جدول اقساط: تیک‌زدن یک یا چند قسط → «پرداخت قسط‌های
+                    انتخاب‌شده» همه را در یک پرداخت ثبت می‌کند؛ دکمهٔ «پرداخت قسط» یا
+                    لمس سررسید = پرداخت فوری همان قسط با یک کلیک بدون فرم (مبلغ خود
+                    قسط یا باقی‌مانده‌اش اگر ناقص است، تاریخ امروز)؛ برای مبلغ/تاریخ
+                    دلخواه دکمهٔ «پرداخت با جزئیات» در ردیف عملیات وام است */}
+                <div className="space-y-2">
                   <h4 className="text-xs font-medium text-zinc-500">
                     جدول اقساط ({faNum(loan.schedule.length)})
                   </h4>
+                  {bulkChosen.length > 0 && loan.status !== "cancelled" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs dark:border-emerald-800 dark:bg-emerald-950/40">
+                      <span className="font-medium text-emerald-800 dark:text-emerald-300">
+                        {faNum(bulkChosen.length)} قسط انتخاب شده — جمع:{" "}
+                        {toMoney(bulkSum)}
+                      </span>
+                      <span className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void quickPaySelected(loan)}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+                        >
+                          پرداخت قسط‌های انتخاب‌شده
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInst([])}
+                          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-[11px] text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                        >
+                          لغو انتخاب
+                        </button>
+                      </span>
+                    </div>
+                  )}
                   <div className="max-h-64 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                     <table className="w-full text-right text-xs">
                       <thead className="sticky top-0 bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
                         <tr>
+                          <th className="w-8 px-2 py-1.5 font-medium">انتخاب</th>
                           <th className="px-2 py-1.5 font-medium">قسط</th>
                           <th className="px-2 py-1.5 font-medium">مبلغ</th>
                           <th className="px-2 py-1.5 font-medium">سررسید</th>
@@ -947,19 +1079,47 @@ export default function LoansTab({
                             !inst.paid && due !== null && due.getTime() < Date.now();
                           const clickable =
                             !inst.paid && loan.status !== "cancelled";
+                          const isSelected = selectedInst.includes(inst.number);
                           return (
                             <tr
                               key={inst.number}
                               className="border-t border-zinc-200 dark:border-zinc-800"
                             >
+                              <td className="px-2 py-1.5">
+                                {clickable ? (
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() =>
+                                      setSelectedInst((prev) =>
+                                        prev.includes(inst.number)
+                                          ? prev.filter((n) => n !== inst.number)
+                                          : [...prev, inst.number],
+                                      )
+                                    }
+                                    aria-label={`انتخاب قسط ${faNum(inst.number)} برای پرداخت گروهی`}
+                                    className="size-4 accent-emerald-600"
+                                  />
+                                ) : (
+                                  "—"
+                                )}
+                              </td>
                               <td className="px-2 py-1.5">{faNum(inst.number)}</td>
-                              <td className="px-2 py-1.5">{toMoney(inst.amount)}</td>
+                              <td className="px-2 py-1.5">
+                                {toMoney(inst.amount)}
+                                {/* جلسهٔ ۱۰۳ — قسط ناقص: بخش پرداخت‌شده زیر مبلغ */}
+                                {inst.partial && (
+                                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                    پرداخت‌شده: {toMoney(inst.paidAmount)}
+                                  </p>
+                                )}
+                              </td>
                               <td className="px-2 py-1.5">
                                 {clickable ? (
                                   <button
                                     type="button"
-                                    onClick={() => openPayment(loan, inst.number)}
-                                    title="برای ثبت پرداخت این قسط کلیک کنید"
+                                    onClick={() => void quickPay(loan, inst)}
+                                    title="پرداخت فوری این قسط با یک کلیک (بدون فرم)"
                                     className="underline decoration-dotted underline-offset-4 transition-colors hover:text-emerald-700 dark:hover:text-emerald-400"
                                   >
                                     {faDate(inst.dueAt)}
@@ -973,6 +1133,16 @@ export default function LoansTab({
                                   <span className="text-emerald-700 dark:text-emerald-400">
                                     پرداخت‌شده ✓
                                   </span>
+                                ) : inst.partial ? (
+                                  /* جلسهٔ ۱۰۳ — قسط ناقص با باقی‌مانده (درخواست کاربر) */
+                                  <span className="flex flex-col">
+                                    <span className="font-medium text-amber-700 dark:text-amber-400">
+                                      ناقص
+                                    </span>
+                                    <span className="text-[10px] text-amber-600 dark:text-amber-400/80">
+                                      باقی‌مانده: {toMoney(inst.remaining)}
+                                    </span>
+                                  </span>
                                 ) : overdue ? (
                                   <span className="text-red-600 dark:text-red-400">
                                     سررسید گذشته
@@ -985,8 +1155,10 @@ export default function LoansTab({
                                 {clickable ? (
                                   <button
                                     type="button"
-                                    onClick={() => openPayment(loan, inst.number)}
-                                    className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] text-white transition-colors hover:bg-emerald-500"
+                                    disabled={busy}
+                                    onClick={() => void quickPay(loan, inst)}
+                                    title="پرداخت فوری بدون فرم؛ برای مبلغ/تاریخ دلخواه «پرداخت با جزئیات»"
+                                    className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
                                   >
                                     پرداخت قسط
                                   </button>

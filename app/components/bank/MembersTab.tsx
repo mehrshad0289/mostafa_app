@@ -794,18 +794,11 @@ export default function MembersTab({
                         <span className="rounded-lg border border-violet-200 px-2 py-0.5 text-[11px] text-violet-700 dark:border-violet-900 dark:text-violet-400">
                           معاف
                         </span>
-                      ) : (due?.overdue || (due != null && due.balance < 0)) ? (
-                        <span className="inline-flex flex-col gap-0.5">
-                          <span className="w-fit rounded-lg border border-red-200 px-2 py-0.5 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400">
-                            عقب‌افتاده
-                          </span>
-                          {due != null && due.balance < 0 && (
-                            /* جلسهٔ ۱۰۰ — قاعدهٔ کاربر: مقایسهٔ کل واریزی با کل تعهد
-                                از ماه عضویت؛ منفی = سررسید پرداخت‌نشده/کم‌پرداخت */
-                            <span className="text-[10px] text-red-500 dark:text-red-400/80">
-                              کم‌پرداخت کل: {toMoney(due.balance)}
-                            </span>
-                          )}
+                      ) : due?.overdue ? (
+                        /* جلسهٔ ۱۰۳ — طبق درخواست کاربر «کم‌پرداخت کل» حذف شد؛
+                            عقب‌افتاده فقط برای پرداخت‌نکردن سهم ماه جاری است */
+                        <span className="rounded-lg border border-red-200 px-2 py-0.5 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400">
+                          عقب‌افتاده
                         </span>
                       ) : (
                         <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">

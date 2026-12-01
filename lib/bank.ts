@@ -542,19 +542,39 @@ export function toCsv(
 }
 
 /** وضعیت تک‌تک اقساط وام بر پایه پرداخت‌های تجمعی — قسط i پرداخت‌شده است اگر
- *  جمع پرداخت‌ها تا سقف تجمعی اقساط ۰..i رسیده باشد (هماهنگ با منطق ثبت پرداخت) */
+ *  جمع پرداخت‌ها تا سقف تجمعی اقساط ۰..i رسیده باشد (هماهنگ با منطق ثبت پرداخت).
+ *  جلسهٔ ۱۰۳ — پوشش جزئی هم گزارش می‌شود: paidAmount بخش پرداخت‌شدهٔ همین قسط،
+ *  remaining باقی‌ماندهٔ آن و partial یعنی قسط «ناقص» (تا حدی پرداخته اما تمام نشده)
+ *  به درخواست کاربر («اگر ناقص آن سررسید را ناقص بزند و مقدار باقی‌مانده را بزند») */
 export function installmentStatuses(
   loan: Pick<BankLoan, "schedule" | "payments">,
-): { number: number; amount: number; dueAt: string; paid: boolean }[] {
+): {
+  number: number;
+  amount: number;
+  dueAt: string;
+  paid: boolean;
+  paidAmount: number;
+  remaining: number;
+  partial: boolean;
+}[] {
   const totalPaid = loanPaid(loan);
   let cumulative = 0;
   return loan.schedule.map((installment) => {
-    cumulative += Number(installment.amount || 0);
+    const amount = Number(installment.amount || 0);
+    cumulative += amount;
+    // پوشش پرداخت‌ها بعد از اقساط قبلی به این قسط می‌رسد؛ سقفش خود مبلغ قسط است
+    const paidAmount = Math.max(
+      0,
+      Math.min(amount, totalPaid - (cumulative - amount)),
+    );
     return {
       number: Number(installment.number),
-      amount: Number(installment.amount || 0),
+      amount,
       dueAt: installment.dueAt,
       paid: totalPaid >= cumulative,
+      paidAmount,
+      remaining: amount - paidAmount,
+      partial: totalPaid < cumulative && paidAmount > 0,
     };
   });
 }
