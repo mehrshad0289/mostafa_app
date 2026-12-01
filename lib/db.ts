@@ -117,12 +117,35 @@ export type BankSettings = {
    * فراخوان‌های memberShareDue بدون تغییر امضا از آن استفاده کنند.
    */
   memberFlags: Record<string, BankMemberFlags>;
+  /**
+   * جلسهٔ ۱۱۲ — اعلان‌های رویدادی هر عضو؛ منبع اعلان سیستم اندروید (APK) و بخش
+   * «اعلان‌های بانک» پنل زنگوله. وقتی مدیر بدون گذر از درخواستِ عضو، مستقیم وام
+   * یا پرداخت سهام او را ثبت می‌کند، اینجا یک رکورد اضافه می‌شود تا عضو از طریق
+   * اعلان صفحهٔ اصلی گوشی باخبر شود. در همان jsonb تنظیمات پک می‌شود (الگوی
+   * جلسهٔ ۴۹/۱۰۰؛ بدون مایگریشن، هم روی فایل و هم روی Supabase) و اختیاری است
+   * تا بکاپ‌های قدیمی نشکنند.
+   */
+  memberEvents?: BankMemberEvent[];
 };
 
 /** فلگ‌های یک عضو — جلسهٔ ۱۰۰ */
 export type BankMemberFlags = {
   /** معاف از قاعدهٔ مبلغ ثابت ماهانهٔ سهام — تعهدی برایش حساب نمی‌شود */
   shareDueExempt?: boolean;
+};
+
+/** اعلان رویدادی برای کاربرِ عضو — جلسهٔ ۱۱۲ */
+export type BankMemberEvent = {
+  id: string;
+  /** شناسهٔ کاربر گیرنده (جدول users، نه عضو بانک) */
+  userId: string;
+  kind: "loan" | "share" | "installment" | "notice";
+  /** عنوان کوتاه — متن اعلان سیستم اندروید و تیتر ردیف زنگوله */
+  title: string;
+  /** توضیح یک‌خطی */
+  body: string;
+  /** لحظهٔ ثبت به ISO */
+  at: string;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -1631,6 +1654,58 @@ export type CreateBankDepositsInput = {
   periodKey?: string;
 };
 
+// جلسهٔ ۱۱۲ — اعلان‌های رویدادی عضو (منبع اعلان سیستم اندروید APK)
+
+/** سقف نگهداری اعلان‌های رویدادی در تنظیمات (قدیمی‌ها خودبه‌خود حذف می‌شوند) */
+const MEMBER_EVENTS_MAX = 200;
+
+/** اطمینان از شکل درست memberEvents در تنظیمات — بکاپ‌های قدیمی این فیلد را ندارند */
+function ensureMemberEvents(db: Database): BankMemberEvent[] {
+  const raw = db.bank.settings.memberEvents;
+  if (!Array.isArray(raw)) {
+    db.bank.settings.memberEvents = [];
+    return db.bank.settings.memberEvents;
+  }
+  return raw;
+}
+
+/** افزودن اعلان رویدادی برای کاربر عضو — بدون writeDb، داخل همان تراکنشِ فراخوان */
+function addMemberEvent(
+  db: Database,
+  input: {
+    userId: string;
+    kind: BankMemberEvent["kind"];
+    title: string;
+    body: string;
+    at?: string;
+  },
+): void {
+  const events = ensureMemberEvents(db);
+  events.unshift({
+    id: bankUid(),
+    userId: input.userId,
+    kind: input.kind,
+    title: input.title,
+    body: input.body,
+    at: input.at ?? new Date().toISOString(),
+  });
+  if (events.length > MEMBER_EVENTS_MAX) {
+    events.length = MEMBER_EVENTS_MAX;
+  }
+}
+
+/** اعلان‌های رویدادی عضو بعد از یک لحظهٔ مشخص — منبع اعلان سیستم اندروید (APK) */
+export async function getMemberEventsForPoll(
+  userId: string,
+  since: string,
+): Promise<BankMemberEvent[]> {
+  const db = await readDb();
+  return ensureMemberEvents(db)
+    .filter((e) => e.userId === userId && (!since || e.at > since))
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, 20);
+}
+
 /**
  * جلسه ۵۸ — ثبت تراکنش دسته‌ای: یک یا چند عضو یا همهٔ اعضا.
  * تقسیم سود و واریزی متفرقهٔ گروهی با همین تابع ثبت می‌شود؛ برای «مبلغ کل،
@@ -1692,6 +1767,24 @@ export async function createBankDeposits(
       : `${action} «${kindLabel}» جمعاً ${faAmount(total)} تومان برای ${faAmount(targets.length)} عضو ثبت شد.`;
   }
   addAudit(db.bank, "ثبت", action, created[0].id, detail);
+  // جلسهٔ ۱۱۲ — اعلان رویدادی «پرداخت سهام ثبت شد» برای واریزی سهامی که مدیر
+  // مستقیم ثبت می‌کند؛ پرداخت‌هایی که از مسیر درخواست عضو تأیید می‌شوند اینجا
+  // رد نمی‌شوند چون اعلان «بررسی درخواست» را reviewPaymentRequest می‌سازد تا
+  // عضو دو اعلان دوبله نگیرد.
+  if (input.type === "share") {
+    targets.forEach((member, i) => {
+      if (!member) return;
+      const user = db.users.find((u) => u.role === "member" && u.memberId === member.id);
+      if (!user) return;
+      addMemberEvent(db, {
+        userId: user.id,
+        kind: "share",
+        title: "پرداخت سهام شما ثبت شد",
+        body: `واریزی سهام به مبلغ ${faAmount(amounts[i])} تومان در بانک ثبت شد.`,
+        at: createdAt,
+      });
+    });
+  }
   await writeDb(db);
   return created;
 }
@@ -1871,6 +1964,17 @@ export async function createBankLoan(input: {
       deposit ? ` روز واریز: ${deposit.day}${deposit.attachment ? ` با پیوست ${deposit.attachment.kind === "image" ? "عکس" : "متن"}` : ""}.` : ""
     }`,
   );
+  // جلسهٔ ۱۱۲ — اعلان رویدادی «وام جدید ثبت شد» برای کاربر عضو (اعلان سیستم APK)
+  const loanUser = db.users.find((u) => u.role === "member" && u.memberId === member.id);
+  if (loanUser) {
+    addMemberEvent(db, {
+      userId: loanUser.id,
+      kind: "loan",
+      title: "وام جدید برای شما ثبت شد",
+      body: `وام ${faAmount(input.principal)} تومانی با ${faAmount(input.installmentCount)} قسط برای شما ثبت شد.`,
+      at: loan.createdAt,
+    });
+  }
   await writeDb(db);
   return loan;
 }
@@ -3243,10 +3347,20 @@ export type MemberNotification = {
   reviewNote: string;
 };
 
-/** اعلان‌های خوانده‌نشدهٔ یک عضو — نتیجهٔ بررسی درخواست‌هایش بعد از آخرین بازدید زنگوله */
+/**
+ * اعلان‌های خوانده‌نشدهٔ یک عضو — نتیجهٔ بررسی درخواست‌هایش بعد از آخرین بازدید زنگوله.
+ * جلسهٔ ۱۱۲ — اعلان‌های رویدادی (ثبت مستقیم وام/پرداخت سهام از پنل مدیر) هم با
+ * همان نشانگر زمانی شمرده می‌شوند و در فیلد جداگانهٔ events برمی‌گردند تا پنل
+ * زنگوله و اعلان سیستم اندروید از هر دو منبع استفاده کنند.
+ */
 export async function getMemberNotifications(
   user: Pick<User, "id">,
-): Promise<{ count: number; lastSeenAt: string; items: MemberNotification[] }> {
+): Promise<{
+  count: number;
+  lastSeenAt: string;
+  items: MemberNotification[];
+  events: BankMemberEvent[];
+}> {
   const db = await readDb();
   const lastSeenAt = db.bank.settings.memberNotifCursors?.[user.id] ?? "";
   const isFresh = (r: {
@@ -3280,7 +3394,13 @@ export async function getMemberNotifications(
     });
   }
   items.sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1));
-  return { count: items.length, lastSeenAt, items };
+  // جلسهٔ ۱۱۲ — اعلان‌های رویدادی بعد از همان نشانگر خوانده‌شده‌اند تا با باز کردن
+  // زنگوله (POST) خودبه‌خود پاک شوند و نشان قرمز هر سه منبع را یک‌جا نشان دهد
+  const events = ensureMemberEvents(db)
+    .filter((e) => e.userId === user.id && (!lastSeenAt || e.at > lastSeenAt))
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, 20);
+  return { count: items.length + events.length, lastSeenAt, items, events };
 }
 
 /** ثبت بازدید عضو از زنگوله — همه اعلان‌هایش تا همین لحظه خوانده‌شده می‌شوند */

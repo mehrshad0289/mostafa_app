@@ -63,6 +63,19 @@ GEN_KEYSTORE=1 KS_PASS='...' bash android/build_apk.sh
   بازیافت فضای کاری ایجنت از بین رفته بود و ناچار keystore تازه ساخته شد؛ **APK
   ۱٫۴ روی نصب قبلی آپدیت نمی‌شود و باید اول نسخهٔ قبلی uninstall شود** (اثر
   انگشت گواهی SHA-256: `c575ea4d9786e0f98b08158d01c156e5c47f239600ed1c124229cd57c6c6f58a`)
-- فقط مجوز `INTERNET`؛ `usesCleartextTraffic=false` (فقط https)
+- **۱٫۵ (versionCode 6 — جلسهٔ ۱۱۲): اعلان‌های برنامه روی صفحهٔ اصلی گوشی.**
+  چون WebView نه اعلان سیستمی دارد و نه Push API، بازرسِ `PollReceiver` هر ۱۵
+  دقیقه (AlarmManager غیر دقیق، کم‌مصرف) نقطهٔ سبک `/api/member/poll?since=…`
+  را با کوکی نشستِ سایت می‌خواند و اگر اعلان تازه‌ای باشد (ثبت وام/پرداخت سهام
+  از پنل مدیر، پیام مدیر، نتیجهٔ بررسی درخواست‌ها) اعلان اندروید واقعی با لمس
+  بازکنندهٔ اپ می‌سازد؛ مبنا (since) در SharedPreferences است و بار اول فقط
+  ثبت می‌شود تا اسپم اعلان‌های قدیمی نیاید؛ `BootReceiver` بعد از ریبوت زنگ را
+  می‌چیند؛ مجوزهای جدید `POST_NOTIFICATIONS` (درخواست زمان‌اجرای اندروید ۱۳+) و
+  `RECEIVE_BOOT_COMPLETED`. keystore باز هم تازه شد (رمز ۱٫۴ فقط در چت آن جلسه
+  بود و در دسترس نبود؛ keystore قدیمی با پسوند `.bak` نگه داشته شده) — **APK
+  ۱٫۵ روی نصب ۱٫۴ آپدیت نمی‌شود و باید اول uninstall شود** (اثر انگشت گواهی
+  SHA-256: `0e650c84b341f93a102f40e531a5a7174340bdfcae7f75ad0e51843ab8f7b7c1`)
+- مجوزها (۱٫۵): `INTERNET` + `POST_NOTIFICATIONS` + `RECEIVE_BOOT_COMPLETED`؛
+  `usesCleartextTraffic=false` (فقط https)
 - آیکون adaptive (اندروید ۸+) از `icon-maskable-*` + آیکون legacy از `icon-*`
 - `android/` جزو بیلد Next.js نیست و هیچ تاثیری روی سایت/دیپلوی ندارد

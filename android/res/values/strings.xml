@@ -9,4 +9,9 @@
     <string name="offline_message">سایت «فَم بانک» موقتاً در دسترس نیست یا اتصال اینترنت قطع است. وقتی سایت دوباره فعال شود، با لمس دکمهٔ زیر اپ وصل می‌شود.</string>
     <string name="server_title">سرور در دسترس نیست</string>
     <string name="server_message">آدرس سایت «فَم بانک» در سرویس میزبانی موقتاً غیرفعال است؛ این مشکل از اپ یا گوشی شما نیست. تا فعال‌شدن دوبارهٔ سایت، اپ همین صفحه را نشان می‌دهد و بعد از آن با دکمهٔ زیر وصل می‌شود.</string>
+    <!-- جلسهٔ ۱۱۲ — اعلان‌های صفحهٔ اصلی گوشی -->
+    <string name="notif_channel_name">اعلان‌های فَم بانک</string>
+    <string name="notif_channel_desc">اعلان‌های بانک روی صفحهٔ اصلی گوشی: ثبت وام و پرداخت سهام، پیام مدیر و نتیجهٔ درخواست‌ها</string>
+    <string name="notif_default_title">اعلان جدید فَم بانک</string>
+    <string name="notif_more_suffix">و %s اعلان دیگر</string>
 </resources>

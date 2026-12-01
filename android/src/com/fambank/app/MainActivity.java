@@ -3,10 +3,15 @@ package com.fambank.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.webkit.CookieManager;
@@ -126,6 +131,30 @@ public class MainActivity extends Activity {
 
         setContentView(webView);
         webView.loadUrl(START_URL);
+
+        // جلسهٔ ۱۱۲ — اعلان‌های برنامه روی صفحهٔ اصلی گوشی:
+        // ۱) کانال اعلان (اندروید ۸+) ۲) درخواست مجوز POST_NOTIFICATIONS
+        // (اندروید ۱۳+) ۳) چینش بازرس هر ۱۵ دقیقه (PollReceiver)
+        createNotificationChannel();
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4001);
+        }
+        PollReceiver.schedule(this);
+    }
+
+    /** ساخت کانال اعلان — idempotent است و هر بار باز شدن اپ دوباره ساخته می‌شود */
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel channel = new NotificationChannel(
+                PollReceiver.CHANNEL_ID,
+                getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        channel.setDescription(getString(R.string.notif_channel_desc));
+        nm.createNotificationChannel(channel);
     }
 
     private void openExternal(Uri uri) {

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.fambank.app"
-    android:versionCode="5"
-    android:versionName="1.4">
+    android:versionCode="6"
+    android:versionName="1.5">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- جلسهٔ ۱۱۲ — اعلان روی صفحهٔ اصلی گوشی (اندروید ۱۳+ مجوز زمان‌اجرای) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- بازچینش زنگ بازرسی اعلان‌ها بعد از ریبوت -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -26,5 +30,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- جلسهٔ ۱۱۲ — بازرس اعلان‌ها؛ فقط با PendingIntent خود اپ صدا زده می‌شود -->
+        <receiver
+            android:name=".PollReceiver"
+            android:exported="false" />
+
+        <!-- بازچینش زنگ بعد از ریبوت؛ BOOT_COMPLETED پیام حفاظت‌شدهٔ سیستم است -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

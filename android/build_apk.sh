@@ -42,14 +42,16 @@ echo "[1/6] aapt2 compile + link"
   -R "$OUT/res.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code 5 --version-name 1.4 \
+  --version-code 6 --version-name 1.5 \
   --auto-add-overlay
 
 echo "[2/6] java compile (ECJ)"
 java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 \
   -cp "$PLATFORM_JAR" -d "$OUT/obj" \
   "$OUT/gen/com/fambank/app/R.java" \
-  "$HERE/src/com/fambank/app/MainActivity.java"
+  "$HERE/src/com/fambank/app/MainActivity.java" \
+  "$HERE/src/com/fambank/app/PollReceiver.java" \
+  "$HERE/src/com/fambank/app/BootReceiver.java"
 
 echo "[3/6] dex (d8)"
 # مهم: کل *.class باید داده شود — شامل کلاس‌های داخلی ناشناس MainActivity$1/$2.

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import ClayIcon, { type ClayTone } from "./ClayIcon";
 import { jalaliParts } from "@/lib/bank";
 import { useBackHandler } from "./backGuard";
-import type { AdminMessage, LoanRequest, MemberMessage, MemberNotification, PaymentRequest } from "@/lib/db";
+import type { AdminMessage, BankMemberEvent, LoanRequest, MemberMessage, MemberNotification, PaymentRequest } from "@/lib/db";
 
 /** جلسه ۴۰ — تِم طلایی زنگوله (هم‌خانوادهٔ رنگ طلایی آیکون‌های اپ) به درخواست کاربر */
 const GOLD_TONE: ClayTone = ["#FFD98E", "#F0A32B"];
@@ -63,6 +63,8 @@ function pendingTitle(r: PaymentRequest | LoanRequest): string {
 export default function MemberBell() {
   const [count, setCount] = useState(0);
   const [items, setItems] = useState<MemberNotification[]>([]);
+  /** جلسهٔ ۱۱۲ — اعلان‌های رویدادی بانک (ثبت مستقیم وام/پرداخت سهام از پنل مدیر) */
+  const [bankEvents, setBankEvents] = useState<BankMemberEvent[]>([]);
   const [adminMsgs, setAdminMsgs] = useState<AdminMessage[]>([]);
   const [mySent, setMySent] = useState<MemberMessage[]>([]);
   /** جلسه ۵۱ — درخواست‌های خودِ عضو که هنوز در انتظار بررسی‌اند */
@@ -118,8 +120,9 @@ export default function MemberBell() {
     try {
       const r = await fetch("/api/member/notifications");
       if (r.ok) {
-        const d = (await r.json()) as { items?: MemberNotification[] };
+        const d = (await r.json()) as { items?: MemberNotification[]; events?: BankMemberEvent[] };
         setItems(Array.isArray(d.items) ? d.items : []);
+        setBankEvents(Array.isArray(d.events) ? d.events : []);
       }
       const r2 = await fetch("/api/member/messages");
       if (r2.ok) {
@@ -253,7 +256,7 @@ export default function MemberBell() {
                   </div>
                 )}
 
-                {items.length === 0 && adminMsgs.length === 0 && pendingItems.length === 0 ? (
+                {items.length === 0 && adminMsgs.length === 0 && pendingItems.length === 0 && bankEvents.length === 0 ? (
                   <div className="py-6 text-center">
                     <ClayIcon name="check" size={44} className="mx-auto" />
                     <p className="mt-3 text-xs leading-6 text-zinc-500">
@@ -293,6 +296,27 @@ export default function MemberBell() {
                         ))}
                       </div>
                     )}
+
+                {bankEvents.length > 0 && (
+                  <div className="mb-4 space-y-2">
+                    <p className="flex items-center gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                      <ClayIcon name="bell" size={26} />
+                      اعلان‌های بانک
+                    </p>
+                    {bankEvents.map((e) => (
+                      <div
+                        key={e.id}
+                        className="rounded-2xl border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900 dark:bg-primary-950/40"
+                      >
+                        <p className="text-sm font-medium">{e.title}</p>
+                        <p className="mt-0.5 text-[12px] leading-6 text-zinc-700 dark:text-zinc-300">{e.body}</p>
+                        <p className="mt-1.5 text-[10px] text-zinc-500">
+                          {faDate(e.at)} — {faTime(e.at)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                     {items.length > 0 && (
                       <div className="space-y-2">

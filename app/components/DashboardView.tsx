@@ -604,6 +604,9 @@ export default function DashboardView({
    *  جلسهٔ ۱۱۱ (به درخواست کاربر): کارت دوم «مبلغ وام» (جمع اصل وام‌های در جریان)
    *  به «مانده وام» تغییر کرد — جمع ماندهٔ واقعی وام‌های در جریان عضو
    *  (کل بدهی هر وام − پرداخت‌شدهٔ آن؛ همان تعریف loanRemaining بانک).
+   *  جلسهٔ ۱۱۲ (به درخواست کاربر «بجای وام شما بزن مبلغ وام و هر وام با هر مبلغی
+   *  داری نشان داده شود البته وام‌های در جریان»): کارت سوم «مبلغ وام» شد — مبلغ
+   *  (اصل) هر وام در جریان عضو در خط‌های جدا؛ بدون وام «وامی ندارید».
    *  کارت‌های «مانده اقساط» و «متفرقه»ٔ جلسه ۶۰ با بازطراحی جلسه ۶۷ حذف شده‌اند —
    *  مانده اقساط در بخش تسهیلات و خالص متفرقه در بخش متفرقه دیده می‌شود */
   const activeLoans = useMemo(() => loans.filter((l) => l.status === "active"), [loans]);
@@ -1120,13 +1123,15 @@ export default function DashboardView({
               </div>
             </div>
 
-            {/* ۳) سه کارت آماری — «سهم شما» آبی، «مانده وام» سبز و «وام شما» بنفش
-                (تعداد، «۱ فقره»)؛ جلسه ۷۵ (به درخواست کاربر): کارت «وام شما» از
-                قساط‌بان خوکچه‌ای صورتی بچگانه به عقاب سفالی بنفش بالغ تغییر کرد
+            {/* ۳) سه کارت آماری — «سهم شما» آبی، «مانده وام» سبز و «مبلغ وام» بنفش
+                (مبلغ هر وام در جریان)؛ جلسه ۷۵ (به درخواست کاربر): کارت سوم از
+                قسط‌بان خوکچه‌ای صورتی بچگانه به عقاب سفالی بنفش بالغ تغییر کرد
                 (stat-loan-count.png بازتولید شد) — ترکیب‌بندی: مجسمه در نیمهٔ
                 بالایی، یک‌سوم پایین ساده برای متن
                 جلسهٔ ۱۱۱: کارت میانی طبق درخواست کاربر «مانده وام» شد — جمع
-                ماندهٔ وام‌های در جریان، نه جمع اصل وام‌ها */}
+                ماندهٔ وام‌های در جریان، نه جمع اصل وام‌ها
+                جلسهٔ ۱۱۲: کارت سوم طبق درخواست کاربر «مبلغ وام» شد — مبلغ (اصل)
+                هر وام در جریان در خط‌های جدا، حداکثر ۲ خط + «و N وام دیگر» */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
                 <img src="/stat-shares.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
@@ -1149,10 +1154,33 @@ export default function DashboardView({
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
                 <img src="/stat-loan-count.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
                 <div className="relative flex h-full flex-col items-center justify-end gap-0.5 px-1.5 pb-3 text-center">
-                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">وام شما</p>
-                  <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
-                    {member ? `${faMoney(activeLoans.length)} فقره` : "…"}
-                  </p>
+                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">مبلغ وام</p>
+                  {!member ? (
+                    <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">…</p>
+                  ) : activeLoans.length === 0 ? (
+                    <p className="text-[12px] font-black leading-4 text-slate-900">وامی ندارید</p>
+                  ) : activeLoans.length === 1 ? (
+                    <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
+                      {`${faMoney(activeLoans[0].principal)} تومان`}
+                    </p>
+                  ) : (
+                    <>
+                      {activeLoans.slice(0, 2).map((l) => (
+                        <p
+                          key={l.id}
+                          title={`${faMoney(l.principal)} تومان`}
+                          className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900"
+                        >
+                          {faMoney(l.principal)}
+                        </p>
+                      ))}
+                      {activeLoans.length > 2 && (
+                        <p className="max-w-full truncate text-[10px] font-bold leading-[14px] text-slate-600">
+                          {`و ${faMoney(activeLoans.length - 2)} وام دیگر`}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
