@@ -224,6 +224,20 @@ function faDate(iso: string): string {
   }
 }
 
+/** جلسهٔ ۹۸ — ساعت ثبت (۱۴:۰۵) برای ستون «زمان ثبت» جدول‌های بخش سهام یوزر */
+function faTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  } catch {
+    return "—";
+  }
+}
+
+/** جلسهٔ ۹۸ — ارقام فارسی برای تاریخ جدول‌های بخش سهام (هم‌سبک مبلغ‌های faMoney) */
+function faDigits(s: string): string {
+  return String(s).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+}
+
 /**
  * جلسه ۳۸ — وضعیت یادآوری هر قسط برای پنل عضو:
  * overdue = از سررسید گذشته و پرداخت نشده (قرمز)؛ awaiting = پرداخت ثبت شده
@@ -580,6 +594,11 @@ export default function DashboardView({
         .filter((d) => d.type === "share")
         .reduce((s, d) => s + (Number(d.amount) || 0), 0),
     [deposits],
+  );
+  /** جلسهٔ ۹۸ — درخواست‌های سهام عضو برای جدول «تاریخچه پرداخت‌های سهام من» */
+  const shareRequests = useMemo(
+    () => paymentRequests.filter((r) => r.kind === "share"),
+    [paymentRequests],
   );
   /** جلسه ۶۷ — کارت‌های «مبلغ وام» و «وام شما» خانهٔ یوزر طبق عکس طراحی کاربر:
    *  مبلغ وام = جمع اصل وام‌های در جریان عضو، وام شما = تعداد آن‌ها («۱ فقره»).
@@ -1344,27 +1363,112 @@ export default function DashboardView({
             >
               پرداخت سهام
             </button>
+            {/* جلسهٔ ۹۸ (به درخواست کاربر — «قسمتی که تاریخ و زمان و مبلغ پرداختی‌ها
+                رو نشون میده بزاری تو جدول قشنگ‌تر»): تاریخچه‌های بخش سهام به جدول‌های
+                ستونی هم‌سبک جدول‌های پنل ادمین تبدیل شد — زمان ثبت (تاریخ + ساعت)،
+                شرح، مبلغ رنگی از نظر جهت (سبز واریز، قرمز برداشت) و نشان وضعیت */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-              <h3 className="mb-2 text-sm font-medium">تاریخچه پرداخت‌های سهام من</h3>
-              <div className="space-y-2">
-                {paymentRequests.filter((r) => r.kind === "share").length === 0 && (
-                  <p className="text-xs text-zinc-500">هنوز پرداختی ثبت نکرده‌اید.</p>
-                )}
-                {paymentRequests
-                  .filter((r) => r.kind === "share")
-                  .map((r) => (
-                    <RequestRow key={r.id} title={`پرداخت سهام — ${faMoney(r.amount)} تومان`} subtitle={`${faDate(r.createdAt)}${r.note ? ` — ${r.note}` : ""}`} status={r.status} />
-                  ))}
-              </div>
+              <h3 className="mb-3 text-sm font-medium">
+                تاریخچه پرداخت‌های سهام من ({shareRequests.length.toLocaleString("fa-IR")} ردیف)
+              </h3>
+              {shareRequests.length === 0 ? (
+                <p className="rounded-xl bg-zinc-50 px-4 py-3 text-xs text-zinc-500 dark:bg-zinc-900/60">
+                  هنوز پرداختی ثبت نکرده‌اید.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+                  <table className="w-full text-right text-sm">
+                    <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                      <tr>
+                        <th className="px-3 py-2.5 font-medium">زمان ثبت</th>
+                        <th className="px-3 py-2.5 font-medium">مبلغ (تومان)</th>
+                        <th className="px-3 py-2.5 font-medium">وضعیت</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shareRequests.map((r, i) => (
+                        <tr
+                          key={r.id}
+                          className={`border-t border-zinc-200 transition-colors hover:bg-zinc-100/70 dark:border-zinc-800 dark:hover:bg-zinc-900 ${
+                            i % 2 === 1 ? "bg-zinc-50/70 dark:bg-zinc-900/40" : ""
+                          }`}
+                        >
+                          <td className="whitespace-nowrap px-3 py-3 text-xs">
+                            <span className="block font-medium">{faDigits(faDate(r.createdAt))}</span>
+                            <span className="block text-[11px] text-zinc-500">{faTime(r.createdAt)}</span>
+                          </td>
+                          <td className="px-3 py-3 text-xs font-semibold">
+                            {faMoney(r.amount)}
+                            {r.note && (
+                              <span className="mt-0.5 block max-w-[140px] truncate text-[11px] font-normal text-zinc-500">
+                                {r.note}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3">
+                            <span className={`inline-block whitespace-nowrap rounded-lg px-2 py-1 text-xs ${STATUS_CLASS[r.status]}`}>
+                              {STATUS_LABEL[r.status]}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-              <h3 className="mb-2 text-sm font-medium">واریزی‌های تأییدشده در بانک</h3>
-              <div className="space-y-2">
-                {deposits.length === 0 && <p className="text-xs text-zinc-500">واریزی تأییدشده‌ای وجود ندارد.</p>}
-                {deposits.map((d) => (
-                  <RequestRow key={d.id} title={`${d.title} — ${faMoney(d.amount)} تومان`} subtitle={faDate(d.createdAt)} approved />
-                ))}
-              </div>
+              <h3 className="mb-3 text-sm font-medium">
+                واریزی‌های تأییدشده در بانک ({deposits.length.toLocaleString("fa-IR")} ردیف)
+              </h3>
+              {deposits.length === 0 ? (
+                <p className="rounded-xl bg-zinc-50 px-4 py-3 text-xs text-zinc-500 dark:bg-zinc-900/60">
+                  واریزی تأییدشده‌ای وجود ندارد.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+                  <table className="w-full text-right text-sm">
+                    <thead className="bg-zinc-100/80 text-xs text-zinc-500 dark:bg-zinc-900">
+                      <tr>
+                        <th className="px-3 py-2.5 font-medium">زمان ثبت</th>
+                        <th className="px-3 py-2.5 font-medium">شرح</th>
+                        <th className="px-3 py-2.5 font-medium">مبلغ (تومان)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {deposits.map((d, i) => {
+                        const inDir = isMemberDepositIn(d.type || "share");
+                        return (
+                          <tr
+                            key={d.id}
+                            className={`border-t border-zinc-200 transition-colors hover:bg-zinc-100/70 dark:border-zinc-800 dark:hover:bg-zinc-900 ${
+                              i % 2 === 1 ? "bg-zinc-50/70 dark:bg-zinc-900/40" : ""
+                            }`}
+                          >
+                            <td className="whitespace-nowrap px-3 py-3 text-xs">
+                              <span className="block font-medium">{faDigits(faDate(d.createdAt))}</span>
+                              <span className="block text-[11px] text-zinc-500">{faTime(d.createdAt)}</span>
+                            </td>
+                            <td className="px-3 py-3 text-xs">
+                              <span className="block font-medium">{d.title}</span>
+                              <span className="mt-0.5 block text-[11px] text-zinc-500">
+                                {ACTIVITY_LABELS[d.type || "share"] || "واریز"}
+                              </span>
+                            </td>
+                            <td
+                              className={`whitespace-nowrap px-3 py-3 text-xs font-semibold ${
+                                inDir ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"
+                              }`}
+                            >
+                              {faMoney(Number(d.amount))}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </section>
         )}
