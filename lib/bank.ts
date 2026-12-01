@@ -422,6 +422,27 @@ export function memberDebt(
   return loanDebt + share.left;
 }
 
+/**
+ * جلسهٔ ۱۰۷ — مانده خالص عضو = جمع واریزی سهام − بدهی وام (فقط همین).
+ * درخواست کاربر: «باید جمع واریزی سهام از بدهی وام کم شود فقط همین» — مانده تعهد
+ * ماه جاری در مانده خالص دخیل نیست؛ دو عضو با واریزی‌های یکسان و بدون وام باید
+ * مانده خالص یکسان داشته باشند حتی اگر یکی سهم این ماه را هنوز نپرداخته باشد
+ * (اشتباه قبلی: مانده تعهد آذر عصمت از مانده خالصش کم می‌شد).
+ * «بدهی کل» (مانده وام + مانده تعهد) جداگانه با memberDebt حساب می‌شود و برای
+ * پیش‌فرض فرم تسویه به کار می‌رود.
+ */
+export function memberNet(
+  deposits: BankDeposit[],
+  loans: BankLoan[],
+  memberId: string,
+): number {
+  const credit = memberClaim(deposits, memberId);
+  const loanDebt = loans
+    .filter((l) => l.memberId === memberId)
+    .reduce((sum, l) => sum + loanRemaining(l), 0);
+  return credit - loanDebt;
+}
+
 // ---------- خلاصه بانک و گردش ماهانه ----------
 
 export type BankFundSummary = {

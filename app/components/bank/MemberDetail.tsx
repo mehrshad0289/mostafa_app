@@ -6,6 +6,7 @@ import {
   jalaliParts,
   loanPaid,
   loanRemaining,
+  memberNet,
   memberShareDue,
   parseAmount,
 } from "@/lib/bank";
@@ -271,7 +272,8 @@ export default function MemberDetail({
       otherOutSum,
       loansRemaining,
       debt,
-      net: due.credit - debt,
+      // جلسهٔ ۱۰۷ — مانده خالص = جمع واریزی سهام − بدهی وام (بدون مانده تعهد)
+      net: memberNet(deposits, loans, member.id),
     };
   }, [hydrated, member, deposits, loans, amountPerShare]);
 
@@ -675,7 +677,9 @@ export default function MemberDetail({
                 <dd className="mt-1 text-[15px] font-bold">{toMoney(detail.debt)}</dd>
               </div>
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
-                <dt className="text-[11px] leading-5 text-zinc-500">مانده خالص</dt>
+                <dt className="text-[11px] leading-5 text-zinc-500">
+                  مانده خالص (واریزی سهام − بدهی وام)
+                </dt>
                 <dd
                   className={`mt-1 text-[15px] font-bold ${
                     detail.net < 0

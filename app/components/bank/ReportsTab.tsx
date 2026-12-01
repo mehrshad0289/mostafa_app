@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { loanPaid, loanRemaining, memberShareDue, monthlyTotals } from "@/lib/bank";
+import {
+  loanPaid,
+  loanRemaining,
+  memberNet,
+  memberShareDue,
+  monthlyTotals,
+} from "@/lib/bank";
 import { isWithdrawType } from "@/lib/deposit-types";
 import type { BankDeposit, BankDepositType, BankLoan, BankMember } from "@/lib/db";
 import { useHydrated } from "./useHydrated";
@@ -136,7 +142,8 @@ export default function ReportsTab({
       memberDeposits,
       loansRemaining,
       debt: loansRemaining + due.left,
-      net: due.credit - (loansRemaining + due.left),
+      // جلسهٔ ۱۰۷ — مانده خالص = جمع واریزی سهام − بدهی وام (بدون مانده تعهد)
+      net: memberNet(deposits, loans, member.id),
     };
   }, [hydrated, member, deposits, loans, amountPerShare]);
 
@@ -342,7 +349,9 @@ export default function ReportsTab({
                 <dd>{toMoney(memberDetail.debt)}</dd>
               </div>
               <div>
-                <dt className="text-[11px] text-zinc-500">مانده خالص</dt>
+                <dt className="text-[11px] text-zinc-500">
+                  مانده خالص (واریزی سهام − بدهی وام)
+                </dt>
                 <dd
                   className={
                     memberDetail.net < 0

@@ -5,6 +5,7 @@ import {
   jalaliParts,
   jalaliToDate,
   memberDebt,
+  memberNet,
   memberShareDue,
   monthKey,
   normalizeDigits,
@@ -175,7 +176,8 @@ export default function MembersTab({
     let counted = 0;
     for (const row of filtered) {
       if (!row.due || row.debt == null) continue;
-      const netVal = row.member.settlementNet ?? (row.due.credit - row.debt);
+      // جلسهٔ ۱۰۷ — مانده خالص = جمع واریزی سهام − بدهی وام (بدون مانده تعهد)
+      const netVal = row.member.settlementNet ?? memberNet(deposits, loans, row.member.id);
       credit += row.due.credit;
       left += row.due.left;
       debt += row.debt;
@@ -184,7 +186,7 @@ export default function MembersTab({
     }
     if (counted === 0) return null;
     return { credit, left, debt, net, counted };
-  }, [filtered, hydrated]);
+  }, [filtered, hydrated, deposits, loans]);
 
   const detailMember = detailId
     ? (members.find((m) => m.id === detailId) ?? null)
@@ -740,9 +742,11 @@ export default function MembersTab({
             <tbody>
               {filtered.map((row) => {
                 const { member, due, debt } = row;
+                // جلسهٔ ۱۰۷ — مانده خالص = جمع واریزی سهام − بدهی وام (بدون مانده تعهد؛
+                // مانده تعهد فقط ستون جداگانهٔ خودش و بدهی کل را تغذیه می‌کند)
                 const net =
                   member.settlementNet ??
-                  (due && debt != null ? due.credit - debt : null);
+                  (due != null ? memberNet(deposits, loans, member.id) : null);
                 return (
                   <tr
                     key={member.id}
