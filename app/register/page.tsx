@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+
+/** وضعیت ثبت‌نام برای جعبهٔ «وضعیت ثبت‌نام» پایین صفحه (جلسهٔ ۱۱۱ — اصلش جلسهٔ ۹۰) */
+type RegStatus = "pending" | "approved" | "rejected" | "unknown";
 
 /** صفحه ثبت‌نام عمومی: حساب جدید پیش‌فرض غیرفعال است تا ادمین فعالش کند */
 export default function RegisterPage() {
@@ -15,6 +18,45 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+  // جلسهٔ ۱۱۱ — مراحل وضعیت ثبت‌نام به درخواست کاربر: بعد از ثبت‌نام، پایین صفحه
+  // «منتظر تأیید مدیر» می‌ماند و خودکار به‌روز می‌شود؛ مدیر که تایید کرد متن
+  // همین‌جا «مدیر تأیید کرد» می‌شود و اگر رد کرد «مدیر رد کرد» با رنگ قرمز
+  const [regUsername, setRegUsername] = useState("");
+  const [regStatus, setRegStatus] = useState<RegStatus | null>(null);
+  const [regBusy, setRegBusy] = useState(false);
+
+  /** بررسی وضعیت ثبت‌نام از اندپوینت عمومی — silent برای به‌روزرسانی خودکار بی‌چشمک */
+  const checkRegStatus = useCallback(async (name: string, silent = false) => {
+    const wanted = name.trim();
+    if (!wanted) {
+      setRegStatus(null);
+      return;
+    }
+    if (!silent) setRegBusy(true);
+    try {
+      const response = await fetch(
+        `/api/auth/registration-status?username=${encodeURIComponent(wanted)}`,
+      );
+      const data = (await response.json()) as { status?: RegStatus };
+      setRegStatus(response.ok && data.status ? data.status : null);
+    } catch {
+      if (!silent) setRegStatus(null);
+    } finally {
+      if (!silent) setRegBusy(false);
+    }
+  }, []);
+
+  // جلسهٔ ۱۱۱ — وقتی ثبت‌نام در انتظار است، هر ۱۰ ثانیه یک‌بار خودکار چک می‌شود
+  // تا جعبهٔ پایین صفحه بدون لمس، تغییر تایید/رد مدیر را نشان بدهد؛ رسیدن به
+  // وضعیت تایید/رد، پولینگ را خودبه‌خود متوقف می‌کند
+  useEffect(() => {
+    if (regStatus !== "pending" || !regUsername.trim()) return;
+    const timer = setInterval(
+      () => void checkRegStatus(regUsername, true),
+      10_000,
+    );
+    return () => clearInterval(timer);
+  }, [regStatus, regUsername, checkRegStatus]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -41,6 +83,9 @@ export default function RegisterPage() {
         return;
       }
       setSuccess(data.message || "ثبت‌نام انجام شد. پس از فعال‌سازی توسط مدیر وارد شوید.");
+      // جلسهٔ ۱۱۱ — نام کاربری ثبت‌شده برای جعبهٔ وضعیت پایین صفحه نگه داشته می‌شود
+      setRegUsername(username.trim());
+      void checkRegStatus(username.trim());
       setUsername("");
       setPassword("");
       setConfirmPassword("");
@@ -168,10 +213,11 @@ export default function RegisterPage() {
         {success && (
           <p className="text-sm text-emerald-700 dark:text-emerald-400" role="status">
             {success}
-            {/* جلسهٔ ۹۰ — راهنمای دیدن نتیجهٔ تایید/رد در پایین صفحهٔ ورود */}
+            {/* جلسهٔ ۹۰ — راهنمای دیدن نتیجهٔ تایید/رد؛ جلسهٔ ۱۱۱: جعبهٔ پایین همین صفحه
+                خودش به‌روز می‌شود و نیازی به رفتن به صفحهٔ ورود نیست */}
             <span className="mt-2 block text-xs text-zinc-500 dark:text-zinc-400">
-              نتیجهٔ تأیید یا رد ثبت‌نام‌تان را می‌توانید در پایین صفحهٔ ورود، با
-              بخش «وضعیت ثبت‌نام» و نام کاربری‌تان ببینید.
+              وضعیت ثبت‌نام‌تان در جعبهٔ «وضعیت ثبت‌نام» پایین همین صفحه دیده می‌شود
+              و وقتی مدیر تایید یا رد کند، خودش عوض می‌شود.
             </span>
           </p>
         )}
@@ -182,6 +228,49 @@ export default function RegisterPage() {
         >
           {busy ? "در حال ثبت‌نام…" : "ثبت‌نام"}
         </button>
+        {/* جلسهٔ ۱۱۱ — مراحل وضعیت ثبت‌نام پایین صفحه به درخواست کاربر:
+            منتظر تأیید مدیر → مدیر تأیید کرد / مدیر رد کرد (قرمز) */}
+        {regStatus && regStatus !== "unknown" && (
+          <div className="space-y-2 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
+            <p className="flex items-center justify-between text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <span>وضعیت ثبت‌نام</span>
+              {regBusy && <span>…</span>}
+            </p>
+            {regStatus === "pending" && (
+              <p
+                className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300"
+                role="status"
+              >
+                منتظر تأیید مدیر…
+                <span className="mt-1 block text-[11px] text-amber-700/80 dark:text-amber-300/80">
+                  این جعبه هر چند ثانیه خودش به‌روز می‌شود؛ نتیجه را همین‌جا می‌بینید.
+                </span>
+              </p>
+            )}
+            {regStatus === "approved" && (
+              <p
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300"
+                role="status"
+              >
+                مدیر تأیید کرد
+                <span className="mt-1 block text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                  حالا می‌توانید با رمز خود از صفحهٔ ورود داخل شوید.
+                </span>
+              </p>
+            )}
+            {regStatus === "rejected" && (
+              <p
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300"
+                role="status"
+              >
+                مدیر رد کرد
+                <span className="mt-1 block text-[11px] text-red-700/80 dark:text-red-300/80">
+                  برای پیگیری با مدیر تماس بگیرید.
+                </span>
+              </p>
+            )}
+          </div>
+        )}
         <p className="text-center text-xs text-zinc-500">
           حساب دارید؟{" "}
           <Link href="/login" className="font-medium text-primary-700 underline underline-offset-4 dark:text-primary-300">

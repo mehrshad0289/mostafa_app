@@ -203,15 +203,22 @@ type LoanWizardProps = {
   members: BankMember[];
   onDone: () => void;
   onCancel: () => void;
+  /**
+   * جلسهٔ ۱۱۱ — ثبت وام از پروندهٔ عضو (پنل اعضا): با این prop عضو ثابت است،
+   * استپ اول به‌جای انتخاب‌گر عضو فقط نام او را نشان می‌دهد و وام همان‌جا برای
+   * همان عضو ثبت می‌شود؛ بقیهٔ مراحل (مبلغ، ماه، توضیحات، ثبت واریز) بدون تغییر.
+   */
+  fixedMember?: BankMember;
 };
 
-export default function LoanWizard({ members, onDone, onCancel }: LoanWizardProps) {
+export default function LoanWizard({ members, onDone, onCancel, fixedMember }: LoanWizardProps) {
   const inputClass =
     "rounded-xl border border-zinc-200 bg-transparent px-3 py-2 text-sm dark:border-zinc-800";
   const [step, setStep] = useState(0);
   /** پس از «نهایی شدن» توضیحات، استپ ثبت واریز باز می‌شود؛ تغییر مراحل قبل قفل را دوباره می‌بندد */
   const [finalized, setFinalized] = useState(false);
-  const [memberId, setMemberId] = useState("");
+  // جلسهٔ ۱۱۱ — عضو ثابت پرونده: memberId از همان ابتدا پر است و در UI قابل تغییر نیست
+  const [memberId, setMemberId] = useState(fixedMember?.id ?? "");
   const [principal, setPrincipal] = useState("");
   const [interestAmount, setInterestAmount] = useState("");
   const [interestMode, setInterestMode] = useState<"beginning" | "end">("end");
@@ -310,7 +317,8 @@ export default function LoanWizard({ members, onDone, onCancel }: LoanWizardProp
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          memberId,
+          // جلسهٔ ۱۱۱ — با fixedMember وام همیشه برای همان عضو ثبت می‌شود
+          memberId: fixedMember ? fixedMember.id : memberId,
           principal: principalNum,
           interestAmount: interestNum,
           interestMode,
@@ -378,22 +386,34 @@ export default function LoanWizard({ members, onDone, onCancel }: LoanWizardProp
 
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs text-zinc-500">
-              عضو *
-              <select
-                value={memberId}
-                onChange={(e) => updateBeforeFinalize(setMemberId, e.target.value)}
-                required
-                className={`${inputClass} w-full`}
-              >
-                <option value="">انتخاب عضو…</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {fixedMember ? (
+              /* جلسهٔ ۱۱۱ — از پروندهٔ عضو: انتخاب‌گر جای خود را به نمایش نام عضو می‌دهد */
+              <div className="space-y-1 text-xs text-zinc-500">
+                عضو
+                <div
+                  className={`${inputClass} w-full bg-zinc-50 font-medium text-zinc-700 dark:bg-zinc-900 dark:text-zinc-200`}
+                >
+                  {fixedMember.name}
+                </div>
+              </div>
+            ) : (
+              <label className="space-y-1 text-xs text-zinc-500">
+                عضو *
+                <select
+                  value={memberId}
+                  onChange={(e) => updateBeforeFinalize(setMemberId, e.target.value)}
+                  required
+                  className={`${inputClass} w-full`}
+                >
+                  <option value="">انتخاب عضو…</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="space-y-1 text-xs text-zinc-500">
               اصل وام (تومان) *
               <AmountInput

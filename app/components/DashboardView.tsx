@@ -3,7 +3,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { installmentStatuses, jalaliParts, memberShareDue, parseAmount, shareDeadlineState } from "@/lib/bank";
+import { installmentStatuses, jalaliParts, loanRemaining, memberShareDue, parseAmount, shareDeadlineState } from "@/lib/bank";
 import { pickReceipt } from "./bank/receiptClient";
 import AmountInput from "./bank/AmountInput";
 import StepStepper from "./bank/StepStepper";
@@ -600,13 +600,15 @@ export default function DashboardView({
     () => paymentRequests.filter((r) => r.kind === "share"),
     [paymentRequests],
   );
-  /** جلسه ۶۷ — کارت‌های «مبلغ وام» و «وام شما» خانهٔ یوزر طبق عکس طراحی کاربر:
-   *  مبلغ وام = جمع اصل وام‌های در جریان عضو، وام شما = تعداد آن‌ها («۱ فقره»).
-   *  کارت‌های «مانده اقساط» و «متفرقه»ٔ جلسه ۶۰ با این بازطراحی حذف شدند —
+  /** جلسه ۶۷ — کارت‌های «وام شما» و کارت کنارش خانهٔ یوزر طبق عکس طراحی کاربر.
+   *  جلسهٔ ۱۱۱ (به درخواست کاربر): کارت دوم «مبلغ وام» (جمع اصل وام‌های در جریان)
+   *  به «مانده وام» تغییر کرد — جمع ماندهٔ واقعی وام‌های در جریان عضو
+   *  (کل بدهی هر وام − پرداخت‌شدهٔ آن؛ همان تعریف loanRemaining بانک).
+   *  کارت‌های «مانده اقساط» و «متفرقه»ٔ جلسه ۶۰ با بازطراحی جلسه ۶۷ حذف شده‌اند —
    *  مانده اقساط در بخش تسهیلات و خالص متفرقه در بخش متفرقه دیده می‌شود */
   const activeLoans = useMemo(() => loans.filter((l) => l.status === "active"), [loans]);
-  const loansTotal = useMemo(
-    () => activeLoans.reduce((s, l) => s + (Number(l.principal) || 0), 0),
+  const loansRemainingTotal = useMemo(
+    () => activeLoans.reduce((s, l) => s + loanRemaining(l), 0),
     [activeLoans],
   );
   /** آخرین فعالیت‌های عضو — ۴ تراکنش آخر با تاریخ شمسی و فلش سبز/قرمز */
@@ -1118,11 +1120,13 @@ export default function DashboardView({
               </div>
             </div>
 
-            {/* ۳) سه کارت آماری — «سهم شما» آبی، «مبلغ وام» سبز و «وام شما» بنفش
+            {/* ۳) سه کارت آماری — «سهم شما» آبی، «مانده وام» سبز و «وام شما» بنفش
                 (تعداد، «۱ فقره»)؛ جلسه ۷۵ (به درخواست کاربر): کارت «وام شما» از
                 قساط‌بان خوکچه‌ای صورتی بچگانه به عقاب سفالی بنفش بالغ تغییر کرد
                 (stat-loan-count.png بازتولید شد) — ترکیب‌بندی: مجسمه در نیمهٔ
-                بالایی، یک‌سوم پایین ساده برای متن */}
+                بالایی، یک‌سوم پایین ساده برای متن
+                جلسهٔ ۱۱۱: کارت میانی طبق درخواست کاربر «مانده وام» شد — جمع
+                ماندهٔ وام‌های در جریان، نه جمع اصل وام‌ها */}
             <div className="grid grid-cols-3 gap-2.5">
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
                 <img src="/stat-shares.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
@@ -1136,9 +1140,9 @@ export default function DashboardView({
               <div className="relative aspect-[3/4] overflow-hidden rounded-3xl shadow-md shadow-primary-900/10">
                 <img src="/stat-loan-amount.png" alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
                 <div className="relative flex h-full flex-col items-center justify-end gap-0.5 px-1.5 pb-3 text-center">
-                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">مبلغ وام</p>
+                  <p className="text-[10.5px] font-bold leading-4 text-slate-700">مانده وام</p>
                   <p className="max-w-full truncate text-[12px] font-black leading-4 text-slate-900">
-                    {member ? `${faMoney(loansTotal)} تومان` : "…"}
+                    {member ? `${faMoney(loansRemainingTotal)} تومان` : "…"}
                   </p>
                 </div>
               </div>

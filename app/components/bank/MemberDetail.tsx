@@ -8,7 +8,9 @@ import {
   loanRemaining,
   memberNet,
   memberShareDue,
+  monthKey,
   parseAmount,
+  parseSharePeriod,
 } from "@/lib/bank";
 import type {
   BankDeposit,
@@ -19,6 +21,7 @@ import type {
 import { BANK_DEPOSIT_TYPES } from "@/lib/deposit-types";
 import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
+import LoanWizard from "./LoanWizard";
 import { useHydrated } from "./useHydrated";
 
 type MemberDetailProps = {
@@ -103,6 +106,11 @@ function isoToJalaliText(iso: string): string {
   return `${parts.year}/${String(parts.month).padStart(2, "0")}/${String(
     parts.day,
   ).padStart(2, "0")}`;
+}
+
+/** جلسهٔ ۱۱۱ — ارقام فارسی برای عنوان «پرداخت سهام ۱۴۰۵/۰۹/۰۵» (قاعدهٔ قفل‌شدهٔ ۱۰۸/۱۰۹) */
+function faDigits(value: string): string {
+  return value.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 }
 
 type LoanEditState = {
@@ -228,6 +236,21 @@ export default function MemberDetail({
   const [deletingHistory, setDeletingHistory] = useState<BankMemberHistoryEntry | null>(null);
   const [actionError, setActionError] = useState("");
   const [historyError, setHistoryError] = useState("");
+  /**
+   * جلسهٔ ۱۱۱ — ثبت وام و پرداخت سهام از خود پروندهٔ عضو (به درخواست کاربر):
+   * «در ادمین در پنل اعضا در پروفایل هر عضو امکان ثبت وام و پرداخت سهام باشد».
+   * وام با همان LoanWizard بخش وام‌ها باز می‌شود (عضو ثابت پرونده) و پرداخت
+   * سهام فرم کامل مبلغ/روز/دوره/عنوان دارد — نه فقط دکمهٔ سهم ماهانه.
+   */
+  const [loanWizardOpen, setLoanWizardOpen] = useState(false);
+  const [sharePayOpen, setSharePayOpen] = useState(false);
+  const [shareAmount, setShareAmount] = useState("");
+  const [shareDateIso, setShareDateIso] = useState("");
+  const [sharePeriod, setSharePeriod] = useState("");
+  const [shareTitle, setShareTitle] = useState("");
+  const [shareTitleTouched, setShareTitleTouched] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState("");
 
   const detail = useMemo(() => {
     if (!hydrated) return null;
@@ -276,6 +299,15 @@ export default function MemberDetail({
       net: memberNet(deposits, loans, member.id),
     };
   }, [hydrated, member, deposits, loans, amountPerShare]);
+
+  /** جلسهٔ ۱۱۱ — دورهٔ استاندارد پرداخت سهام: پارس ورودی آزاد با مبنای روز تقویم */
+  const resolvedSharePeriod = useMemo(() => {
+    if (!hydrated || !sharePayOpen) return null;
+    return parseSharePeriod(
+      sharePeriod,
+      shareDateIso ? new Date(shareDateIso) : undefined,
+    );
+  }, [hydrated, sharePayOpen, sharePeriod, shareDateIso]);
 
   const inputClass =
     "rounded-xl border border-zinc-200 bg-transparent px-3 py-2.5 text-sm dark:border-zinc-800";
@@ -519,6 +551,75 @@ export default function MemberDetail({
   /** مانده خالص زنده فرم تسویه — مبالغ قابل ویرایش دستی */
   const liveNet = parseAmount(claim) - parseAmount(debt);
 
+  // ---------- جلسهٔ ۱۱۱ — ثبت وام و پرداخت سهام از پروندهٔ عضو ----------
+
+  /** عنوان پیش‌فرض پرداخت سهام: «پرداخت سهام ۱۴۰۵/۰۹/۰۵» با ارقام فارسی —
+   *  قاعدهٔ قفل‌شدهٔ جلسه‌های ۱۰۸/۱۰۹: عنوان = روز واقعی پرداخت، دوره = ماه سهم */
+  function shareTitleFor(iso: string): string {
+    const text = iso ? faDigits(isoToJalaliText(iso)) : "";
+    return text ? `پرداخت سهام ${text}` : "سهم ماهانه";
+  }
+
+  /** باز کردن فرم پرداخت سهام — مبلغ پیش‌فرض تعهد ماه، دوره و عنوان از امروز */
+  function openSharePay() {
+    const todayIso = new Date().toISOString();
+    const monthly = detail?.due.monthlyDue ?? 0;
+    setShareAmount(
+      !member.shareDueExempt && monthly > 0 ? String(Math.round(monthly)) : "",
+    );
+    setShareDateIso(todayIso);
+    setSharePeriod(monthKey(new Date()));
+    setShareTitle(shareTitleFor(todayIso));
+    setShareTitleTouched(false);
+    setShareError("");
+    setSharePayOpen(true);
+  }
+
+  /** تغییر روز پرداخت: دوره از همان تاریخ درمی‌آید و عنوان دست‌نخورده به‌روز می‌شود */
+  function changeShareDate(iso: string) {
+    setShareDateIso(iso);
+    if (iso) setSharePeriod(monthKey(new Date(iso)));
+    if (!shareTitleTouched) setShareTitle(shareTitleFor(iso));
+  }
+
+  async function submitSharePay(event: React.FormEvent) {
+    event.preventDefault();
+    const amount = parseAmount(shareAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setShareError("مبلغ پرداخت باید عددی بزرگ‌تر از صفر باشد.");
+      return;
+    }
+    setShareBusy(true);
+    setShareError("");
+    try {
+      const response = await fetch("/api/bank/deposits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "share",
+          memberId: member.id,
+          memberName: member.name,
+          title:
+            shareTitle.trim() ||
+            shareTitleFor(shareDateIso || new Date().toISOString()),
+          amount,
+          periodKey: resolvedSharePeriod || undefined,
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setShareError(data.error || "ثبت پرداخت سهام ناموفق بود.");
+        return;
+      }
+      setSharePayOpen(false);
+      onRefresh();
+    } catch {
+      setShareError("ارتباط با سرور ناموفق بود.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* جلسهٔ ۸۷ — کارت پروفایل مرتب عضو: آواتار + نام + وضعیت، مشخصات با
@@ -591,7 +692,8 @@ export default function MemberDetail({
             </dd>
           </div>
         </dl>
-        {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود */}
+        {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود
+            جلسهٔ ۱۱۱ — دکمه‌های «ثبت وام» و «پرداخت سهام» هم همین‌جا (به درخواست کاربر) */}
         {(onQuickPayShare || onEditMember || onDeleteMember || onOpenAccount) && (
           <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-5 py-3.5 dark:border-zinc-900">
           {onQuickPayShare && !member.shareDueExempt && (
@@ -609,6 +711,27 @@ export default function MemberDetail({
               {quickPayBusy ? "در حال ثبت…" : "پرداخت سهم ماهانه"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setSharePayOpen((v) => !v);
+              setLoanWizardOpen(false);
+              if (!sharePayOpen) openSharePay();
+            }}
+            className="rounded-xl bg-primary-600 px-4 py-2 text-sm text-white transition-colors hover:bg-primary-500 dark:bg-primary-500 dark:text-white dark:hover:bg-primary-400"
+          >
+            پرداخت سهام
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLoanWizardOpen((v) => !v);
+              setSharePayOpen(false);
+            }}
+            className="rounded-xl border border-primary-300 px-4 py-2 text-sm text-primary-700 transition-colors hover:border-primary-400 dark:border-primary-800 dark:text-primary-300"
+          >
+            ثبت وام
+          </button>
           {onOpenAccount && (
             <button
               type="button"
@@ -643,6 +766,97 @@ export default function MemberDetail({
           </div>
         )}
       </section>
+
+      {/* جلسهٔ ۱۱۱ — ثبت وام از پرونده: همان ویزارد چهار مرحله‌ای، عضو ثابت همین عضو */}
+      {loanWizardOpen && (
+        <LoanWizard
+          members={[member]}
+          fixedMember={member}
+          onDone={() => {
+            setLoanWizardOpen(false);
+            onRefresh();
+          }}
+          onCancel={() => setLoanWizardOpen(false)}
+        />
+      )}
+
+      {/* جلسهٔ ۱۱۱ — فرم کامل پرداخت سهام: مبلغ، روز پرداخت، دورهٔ سهم و عنوان */}
+      {sharePayOpen && (
+        <form
+          onSubmit={submitSharePay}
+          className="space-y-4 rounded-2xl border border-primary-200 bg-white p-4 shadow-sm sm:p-5 dark:border-primary-900 dark:bg-zinc-950"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold">ثبت پرداخت سهام — {member.name}</h3>
+            <button
+              type="button"
+              onClick={() => setSharePayOpen(false)}
+              className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs dark:border-zinc-700"
+            >
+              بستن
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1 text-xs text-zinc-500">
+              مبلغ پرداخت (تومان) *
+              <AmountInput
+                value={shareAmount}
+                onChange={(next) => setShareAmount(next)}
+                inputClass={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+                required
+              />
+            </label>
+            <label className="block space-y-1 text-xs text-zinc-500">
+              دورهٔ ماه شمسی (سهم این پرداخت)
+              <input
+                value={sharePeriod}
+                onChange={(e) => setSharePeriod(e.target.value)}
+                placeholder="۱۴۰۵/۰۹ یا آذر ۱۴۰۵…"
+                dir="ltr"
+                className={`${inputClass} w-full bg-white text-left dark:bg-zinc-950`}
+              />
+              {resolvedSharePeriod && (
+                <span className="block text-[11px] text-zinc-400">
+                  دورهٔ استاندارد: {resolvedSharePeriod}
+                </span>
+              )}
+              <span className="block text-[11px] leading-5 text-zinc-500">
+                پیش‌پرداخت آخر ماه برای ماه بعد؟ فقط دوره را دستی عوض کنید.
+              </span>
+            </label>
+          </div>
+          <div className="space-y-1 text-xs text-zinc-500">
+            روز پرداخت (شمسی) — دورهٔ سهم و عنوان از همین تاریخ ساخته می‌شوند
+            <JalaliCalendar value={shareDateIso} onChange={changeShareDate} />
+          </div>
+          <label className="block space-y-1 text-xs text-zinc-500">
+            عنوان
+            <input
+              value={shareTitle}
+              onChange={(e) => {
+                setShareTitle(e.target.value);
+                setShareTitleTouched(true);
+              }}
+              className={`${inputClass} w-full bg-white dark:bg-zinc-950`}
+            />
+            <span className="block text-[11px] leading-5 text-zinc-500">
+              پیش‌فرض «پرداخت سهام + روز واقعی پرداخت» است (قاعدهٔ جلسه‌های ۱۰۸/۱۰۹).
+            </span>
+          </label>
+          {shareError && (
+            <p className="text-sm text-red-600 dark:text-red-400">{shareError}</p>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={shareBusy}
+              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+            >
+              {shareBusy ? "در حال ثبت…" : "ثبت پرداخت سهام"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {!detail ? (
         <p className="text-sm text-zinc-500">در حال محاسبه…</p>

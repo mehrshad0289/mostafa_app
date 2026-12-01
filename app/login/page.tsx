@@ -1,34 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 /** وضعیت ثبت‌نام برای جعبهٔ پایین صفحه (جلسهٔ ۹۰) */
 type RegStatus = "pending" | "approved" | "rejected" | "unknown";
 
-/** پیام وضعیت ثبت‌نام به رنگ همان وضعیت — پایین صفحهٔ ورود دیده می‌شود */
-function regStatusView(status: RegStatus | null): { text: string; cls: string } | null {
+/** پیام وضعیت ثبت‌نام به رنگ همان وضعیت — پایین صفحهٔ ورود دیده می‌شود
+ *  جلسهٔ ۱۱۱ — متن مراحل به درخواست کاربر: «منتظر تأیید مدیر» → «مدیر تأیید کرد»
+ *  / «مدیر رد کرد» با رنگ قرمز */
+function regStatusView(status: RegStatus | null): { text: string; sub: string; cls: string } | null {
   if (!status) return null;
   switch (status) {
     case "pending":
       return {
-        text: "ثبت‌نام شما ثبت شده و در انتظار تأیید مدیر است.",
+        text: "منتظر تأیید مدیر…",
+        sub: "این جعبه هر چند ثانیه خودش به‌روز می‌شود؛ نتیجه را همین‌جا می‌بینید.",
         cls: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300",
       };
     case "approved":
       return {
-        text: "ثبت‌نام شما توسط مدیر تأیید شده است؛ می‌توانید با رمز خود وارد شوید.",
+        text: "مدیر تأیید کرد",
+        sub: "حالا می‌توانید با رمز خود وارد شوید.",
         cls: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300",
       };
     case "rejected":
       return {
-        text: "درخواست ثبت‌نام شما توسط مدیر رد شده است؛ با مدیر تماس بگیرید.",
+        text: "مدیر رد کرد",
+        sub: "برای پیگیری با مدیر تماس بگیرید.",
         cls: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300",
       };
     case "unknown":
       return {
         text: "ثبت‌نامی از طریق صفحهٔ ثبت‌نام برای این نام کاربری پیدا نشد.",
+        sub: "",
         cls: "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
       };
   }
@@ -48,13 +54,13 @@ export default function LoginPage() {
   const [regBusy, setRegBusy] = useState(false);
 
   /** بررسی وضعیت ثبت‌نام یک نام کاربری از اندپوینت عمومی و نمایش در جعبهٔ پایین */
-  async function checkRegStatus(name: string) {
+  const checkRegStatus = useCallback(async (name: string, silent = false) => {
     const wanted = name.trim();
     if (!wanted) {
       setRegStatus(null);
       return;
     }
-    setRegBusy(true);
+    if (!silent) setRegBusy(true);
     try {
       const response = await fetch(
         `/api/auth/registration-status?username=${encodeURIComponent(wanted)}`,
@@ -62,11 +68,23 @@ export default function LoginPage() {
       const data = (await response.json()) as { status?: RegStatus; error?: string };
       setRegStatus(response.ok && data.status ? data.status : null);
     } catch {
-      setRegStatus(null);
+      if (!silent) setRegStatus(null);
     } finally {
-      setRegBusy(false);
+      if (!silent) setRegBusy(false);
     }
-  }
+  }, []);
+
+  // جلسهٔ ۱۱۱ — وقتی وضعیت «در انتظار» است، هر ۱۰ ثانیه یک‌بار خودکار چک می‌شود
+  // تا جعبهٔ پایین صفحه بدون لمس دوباره، تایید/رد مدیر را نشان بدهد؛ رسیدن به
+  // وضعیت تایید/رد پولینگ را متوقف می‌کند
+  useEffect(() => {
+    if (regStatus !== "pending" || !regUsername.trim()) return;
+    const timer = setInterval(
+      () => void checkRegStatus(regUsername, true),
+      10_000,
+    );
+    return () => clearInterval(timer);
+  }, [regStatus, regUsername, checkRegStatus]);
 
   // کلید موقت ورود بدون رمز ادمین در route سرور می‌ماند؛ در UI هیچ نشانه‌ای از آن
   // نمایش داده نمی‌شود تا بازدیدکنندگان سایت از وجود آن خبره نشوند
@@ -197,6 +215,9 @@ export default function LoginPage() {
             return (
               <p className={`mt-3 rounded-xl border px-3 py-2 text-xs leading-5 ${view.cls}`} role="status">
                 {view.text}
+                {view.sub && (
+                  <span className="mt-1 block text-[11px] opacity-80">{view.sub}</span>
+                )}
               </p>
             );
           })()}
