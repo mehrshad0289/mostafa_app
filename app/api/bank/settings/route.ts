@@ -18,10 +18,18 @@ export async function GET() {
     // سوابق دستی اعضا (memberHistory، جلسه ۷۹) فقط برای مدیر می‌آید
     return Response.json(settings);
   }
-  // رکورد واریز وام‌ها (loanDeposits، جلسه ۸۲) هم دادهٔ ادمین است — عضو نمی‌بیند
-  const { memberHistory: _history, loanDeposits: _deposits, ...memberSettings } = settings;
+  // رکورد واریز وام‌ها (loanDeposits، جلسهٔ ۸۲) هم دادهٔ ادمین است — عضو نمی‌بیند.
+  // فلگ‌های اعضا (memberFlags، جلسهٔ ۱۰۰) هم دادهٔ مدیریتی است؛ عضو وضعیت معافیت
+  // خودش را از فیلد تزریق‌شدهٔ shareDueExempt روی رکورد عضو خودش می‌گیرد.
+  const {
+    memberHistory: _history,
+    loanDeposits: _deposits,
+    memberFlags: _flags,
+    ...memberSettings
+  } = settings;
   void _history;
   void _deposits;
+  void _flags;
   const own: Record<string, LoanPayoutAccount> = {};
   const requests = await listUserRequests(guard.user.id);
   for (const r of requests.loanRequests) {

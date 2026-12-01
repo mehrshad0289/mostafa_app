@@ -40,8 +40,14 @@ export async function GET() {
   const fund = recalcFund(bank);
 
   // تعهد ماهانه سهام و تعهدات پرداخت‌نشده سهام
+  // جلسهٔ ۱۰۰ — اعضای معاف از پرداخت ثابت (shareDueExempt) در تعهد ماهانهٔ کل
+  // و تعهدات پرداخت‌نشده حساب نمی‌شوند (درخواست کاربر: قاعدهٔ مبلغ ثابت برای
+  // همه به‌جز اعضای نامنظم مثل خاطره).
   const shareMonthlyDue = bank.members.reduce(
-    (sum, m) => sum + Math.max(0, Number(m.shares || 0)) * amountPerShare,
+    (sum, m) =>
+      m.shareDueExempt === true
+        ? sum
+        : sum + Math.max(0, Number(m.shares || 0)) * amountPerShare,
     0,
   );
   let shareUnpaid = 0;

@@ -311,6 +311,13 @@ export default function ReportsTab({
           <p className="text-sm text-zinc-500">در حال محاسبه…</p>
         ) : (
           <>
+            {memberDetail.due.exempt && (
+              /* جلسهٔ ۱۰۰ — اعضای معاف از پرداخت ثابت (مثل خاطره): تعهد ماهانه ندارند */
+              <p className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-800 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-300">
+                این عضو از قاعدهٔ «مبلغ ثابت ماهانهٔ سهام» معاف است — تعهدی برای او
+                حساب نمی‌شود و فقط واریزی‌های واقعی گزارش می‌شود.
+              </p>
+            )}
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-[11px] text-zinc-500">

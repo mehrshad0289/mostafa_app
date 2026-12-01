@@ -42,6 +42,11 @@ type MemberFormState = {
   createdAtText: string;
   /** جلسهٔ ۹۹ — همان تاریخ به‌صورت ISO برای مقدار تقویم شمسی (رشتهٔ خالی = نامشخص/امروز) */
   createdAtIso: string;
+  /**
+   * جلسهٔ ۱۰۰ — معاف از قاعدهٔ «مبلغ ثابت ماهانهٔ سهام»؛ برای اعضایی که واریزی
+   * منظم ندارند و نباید در وضعیت عقب‌افتاده حساب شوند (مثل خاطره)
+   */
+  shareDueExempt: boolean;
 };
 
 const EMPTY_FORM: MemberFormState = {
@@ -52,6 +57,7 @@ const EMPTY_FORM: MemberFormState = {
   note: "",
   createdAtText: "",
   createdAtIso: "",
+  shareDueExempt: false,
 };
 
 function faNum(value: number): string {
@@ -202,6 +208,7 @@ export default function MembersTab({
       note: member.note,
       createdAtText: member.createdAt ? isoToJalaliText(member.createdAt) : "",
       createdAtIso: member.createdAt ?? "",
+      shareDueExempt: member.shareDueExempt === true,
     });
     setError("");
   }
@@ -243,6 +250,9 @@ export default function MembersTab({
             gender: form.gender,
             note: form.note.trim(),
             ...patchExtras,
+            // جلسهٔ ۱۰۰ — فلگ معافیت فقط در ویرایش فرستاده می‌شود (در افزودن
+            // خودکار false است و با ویرایش عضو بعداً قابل فعال‌کردن)
+            ...(editingId ? { shareDueExempt: form.shareDueExempt } : {}),
           }),
         },
       );
@@ -553,6 +563,26 @@ export default function MembersTab({
               className={`${inputClass} w-full`}
             />
           </label>
+          {editingId && (
+            <label className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
+              <input
+                type="checkbox"
+                checked={form.shareDueExempt}
+                onChange={(e) =>
+                  setForm({ ...form, shareDueExempt: e.target.checked })
+                }
+                className="mt-0.5 size-4 accent-primary-600"
+              />
+              <span>
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                  معاف از پرداخت ثابت ماهانهٔ سهام
+                </span>
+                — برای اعضایی که واریزی منظم ندارند (مثل خاطره). با فعال‌کردن،
+                تعهد ماهانه و وضعیت «عقب‌افتاده» برای این عضو حساب نمی‌شود و فقط
+                واریزی‌های واقعی او گزارش می‌شود.
+              </span>
+            </label>
+          )}
           <div className="flex gap-2">
             <button
               type="submit"
@@ -758,9 +788,24 @@ export default function MembersTab({
                         <span className="rounded-lg border border-emerald-200 px-2 py-0.5 text-[11px] text-emerald-700 dark:border-emerald-900 dark:text-emerald-400">
                           تسویه‌شده
                         </span>
-                      ) : due?.overdue ? (
-                        <span className="rounded-lg border border-red-200 px-2 py-0.5 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400">
-                          عقب‌افتاده
+                      ) : member.shareDueExempt === true ? (
+                        /* جلسهٔ ۱۰۰ — اعضای معاف از پرداخت ثابت (مثل خاطره) هرگز
+                            عقب‌افتاده حساب نمی‌شوند */
+                        <span className="rounded-lg border border-violet-200 px-2 py-0.5 text-[11px] text-violet-700 dark:border-violet-900 dark:text-violet-400">
+                          معاف
+                        </span>
+                      ) : (due?.overdue || (due != null && due.balance < 0)) ? (
+                        <span className="inline-flex flex-col gap-0.5">
+                          <span className="w-fit rounded-lg border border-red-200 px-2 py-0.5 text-[11px] text-red-600 dark:border-red-900 dark:text-red-400">
+                            عقب‌افتاده
+                          </span>
+                          {due != null && due.balance < 0 && (
+                            /* جلسهٔ ۱۰۰ — قاعدهٔ کاربر: مقایسهٔ کل واریزی با کل تعهد
+                                از ماه عضویت؛ منفی = سررسید پرداخت‌نشده/کم‌پرداخت */
+                            <span className="text-[10px] text-red-500 dark:text-red-400/80">
+                              کم‌پرداخت کل: {toMoney(due.balance)}
+                            </span>
+                          )}
                         </span>
                       ) : (
                         <span className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-500 dark:border-zinc-800">

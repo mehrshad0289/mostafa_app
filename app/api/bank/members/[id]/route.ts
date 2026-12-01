@@ -17,10 +17,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     gender?: string;
     note?: string;
     createdAt?: string;
+    shareDueExempt?: boolean;
   };
 
   const patch: Partial<
-    Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note" | "createdAt">
+    Pick<
+      BankMember,
+      "name" | "shares" | "phone" | "gender" | "note" | "createdAt" | "shareDueExempt"
+    >
   > = {};
   if (body.name !== undefined) {
     const name = body.name.trim();
@@ -70,6 +74,16 @@ export async function PATCH(request: Request, context: RouteContext) {
       );
     }
     patch.createdAt = date.toISOString();
+  }
+  // جلسهٔ ۱۰۰ — معافیت از قاعدهٔ «مبلغ ثابت ماهانهٔ سهام» (بولی اختیاری)
+  if (body.shareDueExempt !== undefined) {
+    if (typeof body.shareDueExempt !== "boolean") {
+      return Response.json(
+        { error: "مقدار معافیت پرداخت ثابت باید true یا false باشد." },
+        { status: 400 },
+      );
+    }
+    patch.shareDueExempt = body.shareDueExempt;
   }
 
   const member = await updateBankMember(id, patch);

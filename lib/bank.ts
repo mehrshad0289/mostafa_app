@@ -329,21 +329,47 @@ export type BankShareDue = {
   credit: number;
   /** تعهد پرداخت‌نشده عقب‌افتاده */
   overdue: boolean;
+  /**
+   * جلسهٔ ۱۰۰ — عضو از قاعدهٔ «مبلغ ثابت ماهانه» معاف است (مثل اعضای با واریزی
+   * نامنظم). در این حالت تعهدی برای او حساب نمی‌شود: monthlyDue/left/overdue صفر
+   * و فقط واریزی‌های واقعی او گزارش می‌شود. فلگ روی خود عضو از تنظیمات تزریق می‌شود.
+   */
+  exempt: boolean;
 };
 
 export function memberShareDue(
-  member: Pick<BankMember, "id" | "shares" | "createdAt">,
+  member: Pick<BankMember, "id" | "shares" | "createdAt" | "shareDueExempt">,
   deposits: BankDeposit[],
   amountPerShare: number,
   now: Date = new Date(),
 ): BankShareDue {
+  const shareRowsAll = deposits.filter(
+    (d) => d.memberId === member.id && (d.type || "share") === "share",
+  );
+  const totalPaidAll = shareRowsAll.reduce((sum, d) => sum + Number(d.amount || 0), 0);
+  // جلسهٔ ۱۰۰ — اعضای معاف از پرداخت ثابت (فلگ shareDueExempt): تعهدی ندارند؛
+  // فقط واریزی واقعی گزارش می‌شود و هرگز عقب‌افتاده حساب نمی‌شوند (درخواست کاربر:
+  // قاعدهٔ «مبلغ ثابت» برای همه به‌جز اعضای نامنظم مثل خاطره).
+  if (member.shareDueExempt === true) {
+    return {
+      monthlyDue: 0,
+      paidThisMonth: 0,
+      left: 0,
+      priorCarry: 0,
+      available: 0,
+      totalSharePaid: totalPaidAll,
+      totalShareDue: 0,
+      balance: totalPaidAll,
+      credit: memberClaim(deposits, member.id),
+      overdue: false,
+      exempt: true,
+    };
+  }
   const monthlyDue =
     Math.max(0, Number(member.shares || 0)) * Math.max(0, Number(amountPerShare || 0));
   const currentKey = monthKey(now);
   const currentSerial = jalaliMonthSerial(currentKey);
-  const shareRows = deposits.filter(
-    (d) => d.memberId === member.id && (d.type || "share") === "share",
-  );
+  const shareRows = shareRowsAll;
   const firstKey = member.createdAt
     ? monthKey(member.createdAt)
     : shareRows.length
@@ -377,12 +403,13 @@ export function memberShareDue(
     balance,
     credit: memberClaim(deposits, member.id),
     overdue: left > 0,
+    exempt: false,
   };
 }
 
 /** بدهی عضو = مانده وام‌ها + مانده تعهد سهام */
 export function memberDebt(
-  member: Pick<BankMember, "id" | "shares" | "createdAt">,
+  member: Pick<BankMember, "id" | "shares" | "createdAt" | "shareDueExempt">,
   deposits: BankDeposit[],
   loans: BankLoan[],
   amountPerShare: number,

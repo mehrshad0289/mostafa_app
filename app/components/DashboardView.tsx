@@ -1339,9 +1339,17 @@ export default function DashboardView({
               )
             )}
             {shareAlert?.level === "ok" && (
-              <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
-                تعهد سهام این ماه شما کامل پرداخت شده است ✓
-              </p>
+              shareInfo?.exempt ? (
+                /* جلسهٔ ۱۰۰ — عضو معاف از پرداخت ثابت (مثل خاطره): تعهد ماهانه ندارد */
+                <p className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs font-medium text-violet-800 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-300">
+                  شما از پرداخت ثابت ماهانهٔ سهام معاف هستید؛ واریزی‌های شما ثبت
+                  می‌شود و به موجودی شما اضافه می‌شود.
+                </p>
+              ) : (
+                <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  تعهد سهام این ماه شما کامل پرداخت شده است ✓
+                </p>
+              )
             )}
             <div className="grid grid-cols-2 gap-3">
               <StatCard label="مبلغ سهام ماهانه" value={settings ? `${faMoney(settings.amountPerShare)} تومان` : "…"} />

@@ -108,6 +108,21 @@ export type BankSettings = {
    */
   homeNotice?: string;
   servicesNotice?: string;
+  /**
+   * جلسهٔ ۱۰۰ — فلگ‌های هر عضو؛ کلید = شناسهٔ عضو. فعلاً فقط shareDueExempt
+   * (معاف از قاعدهٔ «مبلغ ثابت ماهانهٔ سهام» — درخواست کاربر: «بجز عضو خاطره
+   * بقیه مبالغ واریزیشون باید عدد ثابتی باشد»). در همان jsonb تنظیمات پک می‌شود
+   * چون ستون‌های جدول bank_members ثابت‌اند و مایگریشن با anon-key ممکن نیست
+   * (الگوی جلسهٔ ۱۹/۹۳). در readDb روی خود شیء عضو تزریق می‌شود تا همهٔ
+   * فراخوان‌های memberShareDue بدون تغییر امضا از آن استفاده کنند.
+   */
+  memberFlags: Record<string, BankMemberFlags>;
+};
+
+/** فلگ‌های یک عضو — جلسهٔ ۱۰۰ */
+export type BankMemberFlags = {
+  /** معاف از قاعدهٔ مبلغ ثابت ماهانهٔ سهام — تعهدی برایش حساب نمی‌شود */
+  shareDueExempt?: boolean;
 };
 
 /** پیام مدیر به اعضا — «همه اعضا» یا گیرنده‌های مشخص (شناسه کاربر) */
@@ -154,6 +169,12 @@ export type BankMember = {
   settlementDebt: number | null;
   settlementNet: number | null;
   createdAt: string;
+  /**
+   * جلسهٔ ۱۰۰ — معاف از قاعدهٔ «مبلغ ثابت ماهانهٔ سهام»؛ فیلد موقت است و
+   * ستون دیتابیس ندارد: از settings.memberFlags در normalizeBank روی شیء عضو
+   * تزریق می‌شود و memberToRow آن را نادیده می‌گیرد.
+   */
+  shareDueExempt?: boolean;
 };
 
 export type BankDeposit = {
@@ -248,6 +269,7 @@ export const DEFAULT_BANK: BankDatabase = {
     memberHistory: {},
     loanDeposits: {},
     registrationRequests: {},
+    memberFlags: {},
   },
   members: [],
   deposits: [],
@@ -336,9 +358,19 @@ function normalizeBank(bank: Partial<BankDatabase> | undefined): BankDatabase {
       : { ...DEFAULT_BANK.settings };
   settings.depositAccounts = normalizeDepositAccounts(settings.depositAccounts);
   settings.messages = normalizeBankMessages(settings.messages);
+  settings.memberFlags = normalizeMemberFlags(settings.memberFlags);
+  // جلسهٔ ۱۰۰ — فلگ معافیت از پرداخت ثابت روی شیء عضو تزریق می‌شود (ستون
+  // دیتابیس ندارد؛ منبع اصلی settings.memberFlags است) تا همهٔ فراخوان‌های
+  // memberShareDue در سرور و کلاینت بدون تغییر امضا از آن استفاده کنند.
+  const members = (bank && Array.isArray(bank.members) ? bank.members : []).map(
+    (m) =>
+      m && m.id && settings.memberFlags[m.id]?.shareDueExempt === true
+        ? { ...m, shareDueExempt: true }
+        : m,
+  );
   return {
     settings,
-    members: bank && Array.isArray(bank.members) ? bank.members : [],
+    members,
     deposits: bank && Array.isArray(bank.deposits) ? bank.deposits : [],
     loans: bank && Array.isArray(bank.loans) ? bank.loans : [],
     auditLog: bank && Array.isArray(bank.auditLog) ? bank.auditLog : [],
@@ -480,6 +512,8 @@ const MEMBER_HISTORY_MARKER = "__member_history_v1";
 const LOAN_DEPOSITS_MARKER = "__loan_deposits_v1";
 /** وضعیت درخواست ثبت‌نام کاربرها — همان الگوی jsonb تنظیمات (جلسه ۸۴) */
 const REGISTRATIONS_MARKER = "__registrations_v1";
+/** فلگ‌های اعضا (معافیت از پرداخت ثابت و…) — همان الگوی jsonb تنظیمات (جلسهٔ ۱۰۰) */
+const MEMBER_FLAGS_MARKER = "__member_flags_v1";
 
 function packSettingsRow(s: BankSettings): Row {
   return {
@@ -494,6 +528,7 @@ function packSettingsRow(s: BankSettings): Row {
       { [MEMBER_HISTORY_MARKER]: s.memberHistory ?? {} },
       { [LOAN_DEPOSITS_MARKER]: s.loanDeposits ?? {} },
       { [REGISTRATIONS_MARKER]: s.registrationRequests ?? {} },
+      { [MEMBER_FLAGS_MARKER]: s.memberFlags ?? {} },
     ],
     duplicate_warning: s.duplicateWarning === true,
   };
@@ -625,6 +660,19 @@ function normalizeLoanDeposits(value: unknown): Record<string, BankLoanDeposit> 
   return out;
 }
 
+/** نرمال‌سازی فلگ‌های اعضا — فقط فلگ شناخته‌شدهٔ shareDueExempt با مقدار true نگه داشته می‌شود (جلسهٔ ۱۰۰) */
+function normalizeMemberFlags(value: unknown): Record<string, BankMemberFlags> {
+  const out: Record<string, BankMemberFlags> = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!key.trim()) continue;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const p = raw as Record<string, unknown>;
+    if (p.shareDueExempt === true) out[key] = { shareDueExempt: true };
+  }
+  return out;
+}
+
 function unpackSettingsRow(r: Row): BankSettings {
   const rawTitles = Array.isArray(r.deposit_titles) ? r.deposit_titles : [];
   const titles: string[] = [];
@@ -638,6 +686,7 @@ function unpackSettingsRow(r: Row): BankSettings {
   let memberHistory: Record<string, BankMemberHistoryEntry[]> = {};
   let loanDeposits: Record<string, BankLoanDeposit> = {};
   let registrationRequests: Record<string, RegistrationRequestState> = {};
+  let memberFlags: Record<string, BankMemberFlags> = {};
   for (const el of rawTitles) {
     if (
       el &&
@@ -700,6 +749,15 @@ function unpackSettingsRow(r: Row): BankSettings {
       registrationRequests = normalizeRegistrationStates(
         (el as Record<string, unknown>)[REGISTRATIONS_MARKER],
       );
+    } else if (
+      el &&
+      typeof el === "object" &&
+      !Array.isArray(el) &&
+      MEMBER_FLAGS_MARKER in (el as Record<string, unknown>)
+    ) {
+      memberFlags = normalizeMemberFlags(
+        (el as Record<string, unknown>)[MEMBER_FLAGS_MARKER],
+      );
     } else if (typeof el === "string" && el.trim().length > 0) {
       titles.push(el);
     }
@@ -715,6 +773,7 @@ function unpackSettingsRow(r: Row): BankSettings {
     memberHistory,
     loanDeposits,
     registrationRequests,
+    memberFlags,
   };
 }
 
@@ -1398,7 +1457,10 @@ export async function createBankMember(input: {
 export async function updateBankMember(
   id: string,
   patch: Partial<
-    Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note" | "createdAt">
+    Pick<
+      BankMember,
+      "name" | "shares" | "phone" | "gender" | "note" | "createdAt" | "shareDueExempt"
+    >
   >,
 ): Promise<BankMember | null> {
   const db = await readDb();
@@ -1406,6 +1468,11 @@ export async function updateBankMember(
   if (index === -1) {
     return null;
   }
+  // جلسهٔ ۱۰۰ — رکورد قبلی قبل از overwrite نگه داشته می‌شود؛ در کد جلسهٔ ۹۹
+  // مقایسهٔ createdAtChanged بعد از «db.bank.members[index] = next» انجام می‌شد
+  // و چون next.createdAt همان patch بود، پیام audit «تاریخ عضویت به‌روزرسانی شد»
+  // هرگز ثبت نمی‌شد — باگ اصلاح شد.
+  const prev = db.bank.members[index];
   const next: BankMember = { ...db.bank.members[index] };
   if (patch.name !== undefined) next.name = patch.name.trim();
   if (patch.shares !== undefined) next.shares = patch.shares;
@@ -1413,22 +1480,48 @@ export async function updateBankMember(
   if (patch.gender !== undefined) next.gender = patch.gender;
   if (patch.note !== undefined) next.note = patch.note.trim();
   if (patch.createdAt !== undefined) next.createdAt = patch.createdAt;
-  if (JSON.stringify(next) === JSON.stringify(db.bank.members[index])) {
+  // جلسهٔ ۱۰۰ — فلگ معافیت از پرداخت ثابت در settings.memberFlags ذخیره می‌شود
+  // (جدول members ستون jsonb ندارد)؛ false = حذف فلگ. مقدار جدید روی عضو
+  // برگشتی هم اعمال می‌شود تا پاسخ API همان لحظه درست باشد.
+  const exemptBefore = next.shareDueExempt === true;
+  const exemptAfter = patch.shareDueExempt === true;
+  const exemptChanged = patch.shareDueExempt !== undefined && exemptBefore !== exemptAfter;
+  if (patch.shareDueExempt !== undefined) next.shareDueExempt = exemptAfter;
+  const memberUnchanged =
+    JSON.stringify(next) ===
+    JSON.stringify(
+      patch.shareDueExempt !== undefined
+        ? { ...prev, shareDueExempt: exemptBefore }
+        : prev,
+    );
+  if (memberUnchanged && !exemptChanged) {
     return next;
   }
   db.bank.members[index] = next;
+  if (exemptChanged) {
+    if (exemptAfter) {
+      db.bank.settings.memberFlags[id] = { shareDueExempt: true };
+    } else {
+      delete db.bank.settings.memberFlags[id];
+    }
+  }
   // جلسهٔ ۹۹ — اگر تاریخ عضویت دستی تغییر کرده در پیام audit ذکر شود
   const createdAtChanged =
-    patch.createdAt !== undefined &&
-    patch.createdAt !== db.bank.members[index].createdAt;
+    patch.createdAt !== undefined && patch.createdAt !== prev.createdAt;
+  // جلسهٔ ۱۰۰ — تغییر معافیت از پرداخت ثابت هم در پیام audit می‌آید
+  const exemptNote = exemptChanged
+    ? exemptAfter
+      ? "؛ عضو از پرداخت ثابت ماهانهٔ سهام معاف شد."
+      : "؛ معافیت از پرداخت ثابت ماهانهٔ سهام برداشته شد."
+    : "";
   addAudit(
     db.bank,
     "ویرایش",
     "عضو",
     id,
     createdAtChanged
-      ? `اطلاعات عضو «${next.name}» ویرایش شد؛ تاریخ عضویت به‌روزرسانی شد.`
-      : `اطلاعات عضو «${next.name}» ویرایش شد.`,
+      ? `اطلاعات عضو «${next.name}» ویرایش شد؛ تاریخ عضویت به‌روزرسانی شد${exemptNote.replace("؛", " و")}.`
+      : `اطلاعات عضو «${next.name}» ویرایش شد${exemptNote}.`,
   );
   await writeDb(db);
   return next;

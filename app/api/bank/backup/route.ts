@@ -207,6 +207,9 @@ function validateBackup(raw: unknown): { bank?: BankDatabase; error?: string } {
         // وضعیت درخواست‌های ثبت‌نام در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسه ۸۴)
         registrationRequests:
           (s.registrationRequests ?? {}) as BankDatabase["settings"]["registrationRequests"],
+        // فلگ‌های اعضا (معافیت از پرداخت ثابت) در پشتیبان‌های قدیمی نیست؛ خالی گذاشته می‌شود (جلسهٔ ۱۰۰)
+        memberFlags:
+          (s.memberFlags ?? {}) as BankDatabase["settings"]["memberFlags"],
       },
       members: candidate.members as BankDatabase["members"],
       deposits: candidate.deposits as BankDatabase["deposits"],

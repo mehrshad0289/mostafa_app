@@ -530,7 +530,12 @@ export default function MemberDetail({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-lg font-bold leading-7">{member.name}</h2>
-                {member.settled ? (
+                {member.shareDueExempt === true ? (
+                  /* جلسهٔ ۱۰۰ — اعضای معاف از پرداخت ثابت (مثل خاطره) */
+                  <span className="rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-medium text-violet-800 dark:bg-violet-950/50 dark:text-violet-300">
+                    معاف از پرداخت ثابت
+                  </span>
+                ) : member.settled ? (
                   <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                     تسویه‌شده
                   </span>
@@ -587,7 +592,7 @@ export default function MemberDetail({
         {/* جلسه ۸۵ — نوار عملیات عضو: همهٔ کارها از سر پرونده انجام می‌شود */}
         {(onQuickPayShare || onEditMember || onDeleteMember || onOpenAccount) && (
           <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-5 py-3.5 dark:border-zinc-900">
-          {onQuickPayShare && (
+          {onQuickPayShare && !member.shareDueExempt && (
             <button
               type="button"
               onClick={() => detail && void onQuickPayShare(detail.due.monthlyDue)}
@@ -701,24 +706,40 @@ export default function MemberDetail({
                   }`}
                 >
                   {toMoney(detail.due.left)}
-                  {detail.due.overdue && (
-                    <span className="mr-1 text-xs font-medium text-red-600 dark:text-red-400">
-                      · عقب‌افتاده
+                  {detail.due.exempt ? (
+                    /* جلسهٔ ۱۰۰ — عضو معاف: تعهدی ندارد */
+                    <span className="mr-1 text-xs font-medium text-violet-700 dark:text-violet-400">
+                      · معاف
                     </span>
+                  ) : (
+                    detail.due.overdue && (
+                      <span className="mr-1 text-xs font-medium text-red-600 dark:text-red-400">
+                        · عقب‌افتاده
+                      </span>
+                    )
                   )}
                 </dd>
               </div>
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
                 <dt className="text-[11px] leading-5 text-zinc-500">تعهد ماهانه</dt>
                 <dd className="mt-1 text-[15px] font-bold">
-                  {toMoney(detail.due.monthlyDue)}
+                  {detail.due.exempt
+                    ? /* جلسهٔ ۱۰۰ — عضو معاف از پرداخت ثابت */
+                      "معاف"
+                    : toMoney(detail.due.monthlyDue)}
                 </dd>
               </div>
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
                 <dt className="text-[11px] leading-5 text-zinc-500">
                   موجودی نهایی (کل واریزی − کل تعهد)
                 </dt>
-                <dd className="mt-1 text-[15px] font-bold">
+                <dd
+                  className={`mt-1 text-[15px] font-bold ${
+                    detail.due.balance < 0 && !detail.due.exempt
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-emerald-700 dark:text-emerald-400"
+                  }`}
+                >
                   {toMoney(detail.due.balance)}
                 </dd>
               </div>
