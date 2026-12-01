@@ -1397,7 +1397,9 @@ export async function createBankMember(input: {
 
 export async function updateBankMember(
   id: string,
-  patch: Partial<Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note">>,
+  patch: Partial<
+    Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note" | "createdAt">
+  >,
 ): Promise<BankMember | null> {
   const db = await readDb();
   const index = db.bank.members.findIndex((m) => m.id === id);
@@ -1410,11 +1412,24 @@ export async function updateBankMember(
   if (patch.phone !== undefined) next.phone = patch.phone.trim();
   if (patch.gender !== undefined) next.gender = patch.gender;
   if (patch.note !== undefined) next.note = patch.note.trim();
+  if (patch.createdAt !== undefined) next.createdAt = patch.createdAt;
   if (JSON.stringify(next) === JSON.stringify(db.bank.members[index])) {
     return next;
   }
   db.bank.members[index] = next;
-  addAudit(db.bank, "ویرایش", "عضو", id, `اطلاعات عضو «${next.name}» ویرایش شد.`);
+  // جلسهٔ ۹۹ — اگر تاریخ عضویت دستی تغییر کرده در پیام audit ذکر شود
+  const createdAtChanged =
+    patch.createdAt !== undefined &&
+    patch.createdAt !== db.bank.members[index].createdAt;
+  addAudit(
+    db.bank,
+    "ویرایش",
+    "عضو",
+    id,
+    createdAtChanged
+      ? `اطلاعات عضو «${next.name}» ویرایش شد؛ تاریخ عضویت به‌روزرسانی شد.`
+      : `اطلاعات عضو «${next.name}» ویرایش شد.`,
+  );
   await writeDb(db);
   return next;
 }

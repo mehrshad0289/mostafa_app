@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  jalaliParts,
+  jalaliToDate,
   memberDebt,
   memberShareDue,
   monthKey,
@@ -16,6 +18,7 @@ import type {
   PublicUser,
 } from "@/lib/db";
 import MemberDetail from "./MemberDetail";
+import JalaliCalendar from "./JalaliCalendar";
 import { useHydrated } from "./useHydrated";
 import { downloadCsv } from "./csv";
 
@@ -35,6 +38,10 @@ type MemberFormState = {
   phone: string;
   gender: "male" | "female";
   note: string;
+  /** جلسهٔ ۹۹ — تاریخ عضویت شمسی برای ورودی متنی «۱۴۰۵/۰۹/۰۵» */
+  createdAtText: string;
+  /** جلسهٔ ۹۹ — همان تاریخ به‌صورت ISO برای مقدار تقویم شمسی (رشتهٔ خالی = نامشخص/امروز) */
+  createdAtIso: string;
 };
 
 const EMPTY_FORM: MemberFormState = {
@@ -43,10 +50,21 @@ const EMPTY_FORM: MemberFormState = {
   phone: "",
   gender: "male",
   note: "",
+  createdAtText: "",
+  createdAtIso: "",
 };
 
 function faNum(value: number): string {
   return value.toLocaleString("fa-IR");
+}
+
+/** جلسهٔ ۹۹ — تبدیل ISO به رشته شمسی ۱۴۰۵/۰۹/۰۵ برای ورودی تاریخ عضویت */
+function isoToJalaliText(iso: string): string {
+  const parts = jalaliParts(new Date(iso));
+  if (!parts.year) return "";
+  return `${parts.year}/${String(parts.month).padStart(2, "0")}/${String(
+    parts.day,
+  ).padStart(2, "0")}`;
 }
 
 function toMoney(value: number): string {
@@ -182,8 +200,20 @@ export default function MembersTab({
       phone: member.phone,
       gender: member.gender,
       note: member.note,
+      createdAtText: member.createdAt ? isoToJalaliText(member.createdAt) : "",
+      createdAtIso: member.createdAt ?? "",
     });
     setError("");
+  }
+
+  /** جلسهٔ ۹۹ — تایپ دستی تاریخ: متن شمسی و ISO تقویم با هم هم‌گام می‌شوند */
+  function editCreatedAtText(text: string) {
+    const parsed = text.trim() ? jalaliToDate(text) : null;
+    setForm((prev) => ({
+      ...prev,
+      createdAtText: text,
+      createdAtIso: parsed ? parsed.toISOString() : "",
+    }));
   }
 
   async function submitForm(event: React.FormEvent) {
@@ -191,6 +221,16 @@ export default function MembersTab({
     setBusy(true);
     setError("");
     try {
+      // جلسهٔ ۹۹ — ویرایش دستی تاریخ عضویت: تبدیل شمسی به ISO؛ خالی یعنی بدون تغییر
+      const patchExtras: { createdAt?: string } = {};
+      if (editingId && form.createdAtText.trim()) {
+        const createdAtDate = jalaliToDate(form.createdAtText);
+        if (!createdAtDate) {
+          setError("تاریخ عضویت شمسی معتبر نیست؛ مثل ۱۴۰۵/۰۹/۰۵ بنویسید.");
+          return;
+        }
+        patchExtras.createdAt = createdAtDate.toISOString();
+      }
       const response = await fetch(
         editingId ? `/api/bank/members/${editingId}` : "/api/bank/members",
         {
@@ -202,6 +242,7 @@ export default function MembersTab({
             phone: form.phone.trim(),
             gender: form.gender,
             note: form.note.trim(),
+            ...patchExtras,
           }),
         },
       );
@@ -469,7 +510,40 @@ export default function MembersTab({
                 <option value="female">زن</option>
               </select>
             </label>
+            {/* جلسهٔ ۹۹ — ویرایش دستی تاریخ عضویت؛ فقط در حالت ویرایش (در افزودن خودکار امروز است) */}
+            {editingId && (
+              <label className="space-y-1 text-xs text-zinc-500">
+                تاریخ عضویت شمسی
+                <input
+                  dir="ltr"
+                  value={form.createdAtText}
+                  onChange={(e) => editCreatedAtText(e.target.value)}
+                  placeholder="۱۴۰۵/۰۹/۰۵"
+                  className={`${inputClass} w-full text-left`}
+                />
+                <span className="block text-[11px] text-zinc-500">
+                  با تقویم پایین هم می‌توانید انتخاب کنید؛ خالی یعنی بدون تغییر.
+                </span>
+              </label>
+            )}
           </div>
+          {editingId && (
+            <div className="space-y-1">
+              <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                تقویم شمسی — انتخاب تاریخ عضویت
+              </span>
+              <JalaliCalendar
+                value={form.createdAtIso}
+                onChange={(iso) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    createdAtText: isoToJalaliText(iso),
+                    createdAtIso: iso,
+                  }))
+                }
+              />
+            </div>
+          )}
           <label className="block space-y-1 text-xs text-zinc-500">
             یادداشت
             <textarea

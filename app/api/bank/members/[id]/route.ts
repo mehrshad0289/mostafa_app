@@ -16,9 +16,12 @@ export async function PATCH(request: Request, context: RouteContext) {
     phone?: string;
     gender?: string;
     note?: string;
+    createdAt?: string;
   };
 
-  const patch: Partial<Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note">> = {};
+  const patch: Partial<
+    Pick<BankMember, "name" | "shares" | "phone" | "gender" | "note" | "createdAt">
+  > = {};
   if (body.name !== undefined) {
     const name = body.name.trim();
     if (!name) {
@@ -50,6 +53,23 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
   if (body.note !== undefined) {
     patch.note = body.note;
+  }
+  // جلسهٔ ۹۹ — ویرایش دستی تاریخ عضویت: باید ISO معتبر باشد و در آینده نباشد
+  if (body.createdAt !== undefined) {
+    const date = new Date(body.createdAt);
+    if (Number.isNaN(date.getTime())) {
+      return Response.json(
+        { error: "تاریخ عضویت نامعتبر است." },
+        { status: 400 },
+      );
+    }
+    if (date.getTime() > Date.now() + 24 * 60 * 60 * 1000) {
+      return Response.json(
+        { error: "تاریخ عضویت نمی‌تواند در آینده باشد." },
+        { status: 400 },
+      );
+    }
+    patch.createdAt = date.toISOString();
   }
 
   const member = await updateBankMember(id, patch);
