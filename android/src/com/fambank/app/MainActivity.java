@@ -3,8 +3,6 @@ package com.fambank.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -144,17 +142,13 @@ public class MainActivity extends Activity {
         PollReceiver.schedule(this);
     }
 
-    /** ساخت کانال اعلان — idempotent است و هر بار باز شدن اپ دوباره ساخته می‌شود */
+    /**
+     * ساخت کانال اعلان — جلسهٔ ۱۱۶ به PollReceiver.ensureChannel واگذار شد
+     * (کانال اهمیت بالا با VISIBILITY_PUBLIC برای نمایش روی صفحهٔ قفل + حذف
+     * کانال قدیمی نسخهٔ ۱٫۵). idempotent است و هر بار باز شدن اپ اجرا می‌شود.
+     */
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
-        NotificationChannel channel = new NotificationChannel(
-                PollReceiver.CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription(getString(R.string.notif_channel_desc));
-        nm.createNotificationChannel(channel);
+        PollReceiver.ensureChannel(this);
     }
 
     private void openExternal(Uri uri) {

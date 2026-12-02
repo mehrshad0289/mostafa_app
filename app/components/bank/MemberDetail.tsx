@@ -949,20 +949,7 @@ export default function MemberDetail({
                     : toMoney(detail.due.monthlyDue)}
                 </dd>
               </div>
-              <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
-                <dt className="text-[11px] leading-5 text-zinc-500">
-                  موجودی نهایی (کل واریزی − کل تعهد)
-                </dt>
-                <dd
-                  className={`mt-1 text-[15px] font-bold ${
-                    detail.due.balance < 0 && !detail.due.exempt
-                      ? "text-red-600 dark:text-red-400"
-                      : "text-emerald-700 dark:text-emerald-400"
-                  }`}
-                >
-                  {toMoney(detail.due.balance)}
-                </dd>
-              </div>
+              {/* جلسهٔ ۱۱۶ — کارت «موجودی نهایی (کل واریزی − کل تعهد)» به درخواست کاربر حذف شد */}
               <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
                 <dt className="text-[11px] leading-5 text-zinc-500">وضعیت عضو</dt>
                 <dd className="mt-1 text-[15px] font-bold">

@@ -45,12 +45,22 @@ import java.util.TimeZone;
  * - نوتیفیکیشن با لمس خودِ اپ را باز می‌کند و با خواندن، خودش پاک می‌شود.
  * - هر خطا (شبکه، JSON، مجوز) بی‌صدا رد می‌شود تا اپ مزاحم نشود؛ دورهٔ بعد
  *   دوباره تلاش می‌شود.
+ *
+ * جلسهٔ ۱۱۶ — اعلان حالا روی صفحهٔ قفل هم با محتوای کامل نمایش داده می‌شود:
+ * کانال با اهمیت بالا و VISIBILITY_PUBLIC (و اولویت بالا برای اندروید ۲۴/۲۵).
  */
 public class PollReceiver extends BroadcastReceiver {
 
     static final String PREFS = "fambank-notif";
     static final String PREF_LAST_AT = "lastAt";
-    static final String CHANNEL_ID = "fambank_notifications";
+    /**
+     * جلسهٔ ۱۱۶ — کانال تازه با اهمیت بالا برای نمایش کامل روی صفحهٔ قفل.
+     * اهمیت کانال در اندروید ۸+ پس از ساخته‌شدن دیگر عوض نمی‌شود؛ چون نسخهٔ
+     * ۱٫۵ کانال قدیمی را با IMPORTANCE_DEFAULT ساخته، کانال تازه ساخته می‌شود
+     * و کانال قدیمی حذف می‌گردد (الگوی استاندارد تغییر اهمیت).
+     */
+    static final String CHANNEL_ID = "fambank_notifications_lock";
+    static final String LEGACY_CHANNEL_ID = "fambank_notifications";
     static final int NOTIFY_ID = 1001;
     static final int ALARM_REQUEST_CODE = 2001;
     /** همان دامنهٔ زندهٔ MainActivity (نسخهٔ ۱٫۳ به بعد) */
@@ -170,17 +180,33 @@ public class PollReceiver extends BroadcastReceiver {
         return nm != null && nm.areNotificationsEnabled();
     }
 
-    private static void notify(Context context, String title, String body) {
+    /**
+     * جلسهٔ ۱۱۶ — کانال اعلان با اهمیت بالا + حذف کانال قدیمی نسخهٔ ۱٫۵.
+     * از MainActivity و notify() صدا زده می‌شود؛ idempotent است.
+     */
+    static void ensureChannel(Context context) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
                     context.getString(R.string.notif_channel_name),
-                    NotificationManager.IMPORTANCE_DEFAULT);
+                    NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription(context.getString(R.string.notif_channel_desc));
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            channel.setShowBadge(true);
             nm.createNotificationChannel(channel);
+            // کانال قدیمی نسخهٔ ۱٫۵ (DEFAULT) حذف می‌شود تا در تنظیمات دو کانال نماند
+            if (nm.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+                nm.deleteNotificationChannel(LEGACY_CHANNEL_ID);
+            }
         }
+    }
+
+    private static void notify(Context context, String title, String body) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureChannel(context);
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
@@ -191,10 +217,17 @@ public class PollReceiver extends BroadcastReceiver {
         Notification.Builder builder = android.os.Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, CHANNEL_ID)
                 : new Notification.Builder(context);
+        // جلسهٔ ۱۱۶ — نمایش کامل اعلان روی صفحهٔ قفل:
+        // VISIBILITY_PUBLIC = محتوا روی صفحهٔ قفل قفل‌دار پنهان نمی‌شود
+        // (پیش‌فرض PRIVATE است و «محتوای پنهان» نشان می‌دهد)،
+        // CATEGORY + اولویت بالا = نمایش سرپرِ Heads-up در اندروید ۲۴/۲۵ (پیش از کانال‌ها)
         builder.setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setPriority(Notification.PRIORITY_HIGH)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent);
         nm.notify(NOTIFY_ID, builder.build());
