@@ -16,9 +16,9 @@ import ServicesScreen from "@/app/components/mobile/ServicesScreen";
 import TransactionsScreen from "@/app/components/mobile/TransactionsScreen";
 import type { NavTarget, SettingsSection } from "@/app/components/mobile/nav";
 import { useSwipeNav } from "@/app/components/mobile/useSwipeNav";
-import { jalaliParts } from "@/lib/bank";
+import { jalaliParts, recalcFund } from "@/lib/bank";
 import { isWithdrawType } from "@/lib/deposit-types";
-import type { BankDeposit, PublicUser } from "@/lib/db";
+import type { BankDeposit, BankLoan, BankMember, PublicUser } from "@/lib/db";
 
 /** ترتیب تب‌های پوسته برای ناوبری کشویی و جهت انیمیشن — RTL: راست = بعدی (جلسه ۳۹)
  *  جلسه ۵۲: ۳ تب به ترتیب درخواست کاربر — خانه، تراکنش‌ها، خدمات (تنظیمات حذف شد)
@@ -440,6 +440,10 @@ function AdminMobileHome() {
   const [summary, setSummary] = useState<{ depositsTotal: number; loansTotal: number; members: number } | null>(null);
   /** جلسه ۵۹ — همهٔ واریزی‌ها برای فهرست تراکنش‌های متفرقهٔ مربع ششم */
   const [deposits, setDeposits] = useState<BankDeposit[]>([]);
+  /** جلسهٔ ۱۱۳ — وام‌ها و اعضا برای محاسبهٔ موجودی بانک با recalcFund
+   *  (منبع واحد همان داشبورد دسکتاپ؛ payments وام‌ها لازم است) */
+  const [loans, setLoans] = useState<BankLoan[]>([]);
+  const [members, setMembers] = useState<BankMember[]>([]);
   /** مربع لمس‌شده — جزئیاتش در کارت زیر شبکه مربع‌ها دیده می‌شود */
   const [openTile, setOpenTile] = useState<"deposits" | "loans" | "members" | null>(null);
   /** جلسه ۵۹ — پنل تراکنش‌های متفرقه (مربع «تراکنش متفرقه»)؛ جلسه ۶۴: به
@@ -472,10 +476,13 @@ function AdminMobileHome() {
         const loans = Array.isArray(l) ? l : [];
         const members = Array.isArray(m) ? m : [];
         setDeposits(deposits);
+        // جلسهٔ ۱۱۳ — وام‌ها/اعضا هم انبار می‌شوند تا موجودی با recalcFund حساب شود
+        setLoans(loans);
+        setMembers(members);
         setSummary({
-          // جلسه ۵۸/۵۹ — برداشت‌ها (همهٔ انواع withdraw_*) از جمع واریزی‌ها کسر
-          // می‌شوند (مبلغ رکورد برداشت با علامت منفی جمع می‌شود) تا «موجودی بانک»
-          // واقعی بماند
+          // جلسه ۵۸/۵۹ — جمع خالص واریزی‌ها (برداشت‌های withdraw_* با علامت منفی
+          // جمع می‌شوند)؛ فقط برای مربع جزئیات «جمع واریزی‌ها» استفاده می‌شود —
+          // جلسهٔ ۱۱۳: «موجودی بانک» دیگر از این عدد نیست (recalcFund پایین)
           depositsTotal: deposits.reduce(
             (s: number, x: { amount: number; type?: string }) =>
               s +
@@ -495,7 +502,17 @@ function AdminMobileHome() {
   }, []);
 
   const fa = (v: number) => Number(v || 0).toLocaleString("fa-IR");
-  const cash = summary ? summary.depositsTotal - summary.loansTotal : null;
+  /** جلسهٔ ۱۱۳ — رفع باگ «مقدار کلی موجودی منفی می‌زند» (به درخواست کاربر):
+   *  فرمول قبلی depositsTotal − loansTotal بود که بازپرداخت‌های وام (payments)
+   *  را حساب نمی‌کرد و خانهٔ موبایل با دادهٔ واقعی ‎−۲۳۸٬۴۲۶٬۰۰۰ نشان می‌داد
+   *  در حالی که ماندهٔ واقعی صندوق ۱۸٬۹۸۴٬۰۰۰ است (داشبورد دسکتاپ درست می‌گفت).
+   *  حالا «موجودی بانک» هیرو و کارت «موجودی کل بانک» با همان recalcFund
+   *  حساب می‌شوند: همهٔ واریزی‌ها + بازپرداخت‌ها − پرداختی وام − برداشت‌ها. */
+  const fundBalance = useMemo(
+    () => recalcFund({ members, deposits, loans }).balance,
+    [members, deposits, loans],
+  );
+  const cash = summary ? fundBalance : null;
   /** جلسه ۶۰ — کارت‌های آماری خانهٔ مدیر: کل واریزی‌ها = جمع مبلغ همهٔ رکوردها
    *  (همه با مبلغ مثبت ذخیره می‌شوند؛ برداشت‌ها با نوع withdraw_* که در موجودی
    *  منتفی حساب می‌شوند) */
