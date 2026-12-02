@@ -22,6 +22,8 @@ import { BANK_DEPOSIT_TYPES } from "@/lib/deposit-types";
 import AmountInput from "./AmountInput";
 import JalaliCalendar from "./JalaliCalendar";
 import LoanWizard from "./LoanWizard";
+/** جلسهٔ ۱۱۴ — جدول اقساط/سررسید و پرداخت قسط داخل پروندهٔ عضو (پروندهٔ مالی کامل) */
+import MemberInstallments from "./MemberInstallments";
 import { useHydrated } from "./useHydrated";
 
 type MemberDetailProps = {
@@ -1375,9 +1377,29 @@ export default function MemberDetail({
             )}
           </FileSection>
 
-          {/* ۳ — واریزی‌ها و تراکنش‌های عضو — جلسهٔ ۸۸: تاشدنی (پیش‌فرض پنهان) */}
+          {/* ۳ — اقساط و سررسیدهای وام — جلسهٔ ۱۱۴ به درخواست کاربر: «در بخش پرداخت
+              وام اعضا بشه سررسید دید و پرداخت کرد در واقع یک پرونده مالی کامل باشه» —
+              همان جدول اقساط و سه مسیر پرداخت تب «وام‌ها و اقساط» داخل خود پروندهٔ عضو */}
           <FileSection
             n="۳"
+            title="اقساط و سررسیدهای وام"
+            count={detail.memberLoans.reduce(
+              (s, l) => s + (l.status === "cancelled" ? 0 : l.schedule?.length || 0),
+              0,
+            )}
+            subtitle={`سررسید و پرداخت قسط هر وام این عضو (فوری، گروهی و با جزئیات) — ${
+              detail.memberLoans.filter((l) => l.status === "active").length
+            } وام در جریان`}
+          >
+            {actionError && (
+              <p className="mb-3 text-sm text-red-600 dark:text-red-400">{actionError}</p>
+            )}
+            <MemberInstallments loans={detail.memberLoans} onRefresh={onRefresh} />
+          </FileSection>
+
+          {/* ۴ — واریزی‌ها و تراکنش‌های عضو — جلسهٔ ۸۸: تاشدنی (پیش‌فرض پنهان) */}
+          <FileSection
+            n="۴"
             title="واریزی‌ها و تراکنش‌های عضو"
             count={detail.memberDeposits.length}
             subtitle={`جمع سهام: ${toMoney(detail.shareSum)} · سایر واریزی: ${toMoney(
@@ -1796,9 +1818,9 @@ export default function MemberDetail({
             )}
           </FileSection>
 
-          {/* ۴ — سوابق ثبت‌شدهٔ عضو — جلسهٔ ۸۸: جدول تاشدنی + فرم ثبت با دکمه */}
+          {/* ۵ — سوابق ثبت‌شدهٔ عضو — جلسهٔ ۸۸: جدول تاشدنی + فرم ثبت با دکمه */}
           <FileSection
-            n="۴"
+            n="۵"
             title="سوابق ثبت‌شده"
             count={history.length}
             subtitle="رکوردهای دستی مدیر (سهام، وام، تسویه و سایر) — جدول پنهان است؛ برای دیدن لمس کنید"

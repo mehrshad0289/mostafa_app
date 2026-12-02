@@ -93,6 +93,8 @@ type MemberRow = {
   /** محاسبات تعهد — فقط پس از hydration پر می‌شود */
   due: ReturnType<typeof memberShareDue> | null;
   debt: number | null;
+  /** جلسهٔ ۱۱۴ — تعداد وام‌های جاری و تسویه‌شدهٔ عضو (لغوشده‌ها شمرده نمی‌شوند) */
+  loanCounts: { active: number; paid: number };
 };
 
 export default function MembersTab({
@@ -143,6 +145,11 @@ export default function MembersTab({
       member,
       due: memberShareDue(member, deposits, amountPerShare, now),
       debt: memberDebt(member, deposits, loans, amountPerShare, now),
+      // جلسهٔ ۱۱۴ — «در صفحه اول اعضا تعداد وام هایی تسویه شده و جاری عضو مشخص باشد»
+      loanCounts: {
+        active: loans.filter((l) => l.memberId === member.id && l.status === "active").length,
+        paid: loans.filter((l) => l.memberId === member.id && l.status === "paid").length,
+      },
     }));
   }, [members, deposits, loans, amountPerShare, hydrated]);
 
@@ -174,6 +181,8 @@ export default function MembersTab({
     let debt = 0;
     let net = 0;
     let counted = 0;
+    let activeLoans = 0;
+    let settledLoans = 0;
     for (const row of filtered) {
       if (!row.due || row.debt == null) continue;
       // جلسهٔ ۱۰۷ — مانده خالص = جمع واریزی سهام − بدهی وام (بدون مانده تعهد)
@@ -182,10 +191,12 @@ export default function MembersTab({
       left += row.due.left;
       debt += row.debt;
       net += netVal;
+      activeLoans += row.loanCounts.active;
+      settledLoans += row.loanCounts.paid;
       counted += 1;
     }
     if (counted === 0) return null;
-    return { credit, left, debt, net, counted };
+    return { credit, left, debt, net, counted, activeLoans, settledLoans };
   }, [filtered, hydrated, deposits, loans]);
 
   const detailMember = detailId
@@ -728,7 +739,7 @@ export default function MembersTab({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-zinc-200 shadow-sm dark:border-zinc-800">
-          <table className="w-full min-w-[760px] text-right text-sm">
+          <table className="w-full min-w-[880px] text-right text-sm">
             <thead className="bg-zinc-100 text-xs text-zinc-500 dark:bg-zinc-900">
               <tr>
                 <th className="px-4 py-3 font-medium">عضو</th>
@@ -736,6 +747,7 @@ export default function MembersTab({
                 <th className="px-4 py-3 font-medium">مانده تعهد ماه</th>
                 <th className="px-4 py-3 font-medium">بدهی کل</th>
                 <th className="px-4 py-3 font-medium">مانده خالص</th>
+                <th className="px-4 py-3 font-medium">وام‌ها</th>
                 <th className="px-4 py-3 font-medium">وضعیت</th>
               </tr>
             </thead>
@@ -787,6 +799,25 @@ export default function MembersTab({
                     >
                       {net != null ? toMoney(net) : "…"}
                     </td>
+                    {/* جلسهٔ ۱۱۴ — تعداد وام‌های جاری و تسویه‌شدهٔ هر عضو */}
+                    <td className="px-4 py-3">
+                      {row.loanCounts.active === 0 && row.loanCounts.paid === 0 ? (
+                        <span className="text-xs text-zinc-400">—</span>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {row.loanCounts.active > 0 && (
+                            <span className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300">
+                              {faNum(row.loanCounts.active)} جاری
+                            </span>
+                          )}
+                          {row.loanCounts.paid > 0 && (
+                            <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400">
+                              {faNum(row.loanCounts.paid)} تسویه‌شده
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       {member.settled ? (
                         <span className="rounded-lg border border-emerald-200 px-2 py-0.5 text-[11px] text-emerald-700 dark:border-emerald-900 dark:text-emerald-400">
@@ -832,6 +863,9 @@ export default function MembersTab({
                     }`}
                   >
                     {toMoney(totals.net)}
+                  </td>
+                  <td className="px-4 py-3 text-[11px]">
+                    {faNum(totals.activeLoans)} جاری · {faNum(totals.settledLoans)} تسویه‌شده
                   </td>
                   <td className="px-4 py-3" />
                 </tr>
