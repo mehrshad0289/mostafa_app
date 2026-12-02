@@ -549,6 +549,13 @@ export default function DashboardView({
     return { inSum, outSum };
   }, [miscRows]);
 
+  /**
+   * جلسهٔ ۱۱۷ — ردیف‌های اقساط سمت یوزر حالا اطلاعات پرداخت جزئی را هم حمل می‌کنند
+   * (paidAmount/remaining/partial از installmentStatuses — همان منبع واحد ادمین):
+   * پیش‌تر فقط پرچم paid منتقل می‌شد و قسطِ تا‌حدی‌پرداخت‌شده «پرداخت‌نشده» با مبلغ کامل
+   * نشان داده می‌شد در حالی که پنل ادمین همان قسط را «ناقص» می‌زد (گزارش کاربر:
+   * پرداختی مریم حقیقی در ادمین درست بود اما در پنل یوزر خودش اشتباه).
+   */
   const installmentRows = useMemo(() => {
     const rows: {
       loanId: string;
@@ -557,6 +564,9 @@ export default function DashboardView({
       amount: number;
       dueAt: string;
       paid: boolean;
+      paidAmount: number;
+      remaining: number;
+      partial: boolean;
       loanStatus: BankLoan["status"];
     }[] = [];
     loans.forEach((loan) => {
@@ -568,6 +578,9 @@ export default function DashboardView({
           amount: row.amount,
           dueAt: row.dueAt,
           paid: row.paid,
+          paidAmount: row.paidAmount,
+          remaining: row.remaining,
+          partial: row.partial,
           loanStatus: loan.status,
         });
       });
@@ -1520,10 +1533,15 @@ export default function DashboardView({
             {installmentAlert.overdue.length > 0 && (
               <ReminderBanner
                 tone="danger"
-                title={`${faMoney(installmentAlert.overdue.length)} قسط از تاریخ سررسید گذشته و پرداخت نشده است`}
-                subtitle={`جمع اقساط معوق: ${faMoney(installmentAlert.overdue.reduce((s, r) => s + r.amount, 0))} تومان — از دکمهٔ «پرداخت» همان قسط در گزینهٔ «اقساط» رسید را ثبت کنید یا با مدیر هماهنگ کنید.`}
+                title={`${faMoney(installmentAlert.overdue.length)} قسط از تاریخ سررسید گذشته و کامل پرداخت نشده است`}
+                subtitle={`جمع ماندهٔ اقساط معوق: ${faMoney(
+                  installmentAlert.overdue.reduce((s, r) => s + (r.partial ? r.remaining : r.amount), 0),
+                )} تومان — از دکمهٔ «پرداخت» همان قسط در گزینهٔ «اقساط» رسید را ثبت کنید یا با مدیر هماهنگ کنید.`}
                 rows={installmentAlert.overdue.slice(0, 4).map(
-                  (r) => `${r.loanLabel} — قسط ${faMoney(r.number)} — ${faMoney(r.amount)} تومان — سررسید ${faDate(r.dueAt)} (${faMoney(r.days ?? 0)} روز گذشته)`,
+                  (r) =>
+                    `${r.loanLabel} — قسط ${faMoney(r.number)} — ${faMoney(r.amount)} تومان${
+                      r.partial ? ` (پرداخت‌شده: ${faMoney(r.paidAmount)} — باقی‌مانده: ${faMoney(r.remaining)})` : ""
+                    } — سررسید ${faDate(r.dueAt)} (${faMoney(r.days ?? 0)} روز گذشته)`,
                 )}
                 more={Math.max(0, installmentAlert.overdue.length - 4)}
                 dismissKey={alertMonth ? `installments-${alertMonth}-overdue` : null}
@@ -1584,9 +1602,10 @@ export default function DashboardView({
                   {memberGroupLoans.map((loan) => {
                     const statuses = installmentStatuses(loan);
                     const paidCount = statuses.filter((s) => s.paid).length;
-                    const remainingSum = statuses
-                      .filter((s) => !s.paid)
-                      .reduce((acc, s) => acc + s.amount, 0);
+                    // جلسهٔ ۱۱۷ — ماندهٔ واقعی وام: بخش پرداخت‌شدهٔ قسط ناقص هم کسر می‌شود
+                    // (قبلاً جمع مبلغ کامل اقساط پرداخت‌نشده بود و با پرداخت جزئی
+                    // بیشتر از ماندهٔ واقعی نشان می‌داد — همان تفاوت پنل ادمین/یوزر)
+                    const remainingSum = loanRemaining(loan);
                     const open = selectedLoanId === loan.id;
                     return (
                       <div
@@ -1663,11 +1682,28 @@ export default function DashboardView({
                                         <p className="text-xs text-zinc-500">
                                           مبلغ {faMoney(row.amount)} تومان — سررسید {row.dueAt ? faDate(row.dueAt) : "—"}
                                         </p>
+                                        {/* جلسهٔ ۱۱۷ — بخش پرداخت‌شدهٔ قسط ناقص، هم‌سبک ادمین */}
+                                        {row.partial && (
+                                          <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                            پرداخت‌شده: {faMoney(row.paidAmount)} تومان — باقی‌مانده: {faMoney(row.remaining)} تومان
+                                          </p>
+                                        )}
                                       </div>
                                       <div className="flex items-center gap-2">
                                         {row.paid ? (
                                           <span className={`rounded-lg px-2 py-1 text-xs ${STATUS_CLASS.approved}`}>
                                             پرداخت‌شده
+                                          </span>
+                                        ) : row.partial ? (
+                                          /* جلسهٔ ۱۱۷ — قسط تا‌حدی‌پرداخت‌شده «ناقص» می‌زند،
+                                             هم‌الگوی جدول ادمین (ناقص مقدم بر معوق) */
+                                          <span className="flex flex-col items-end">
+                                            <span className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
+                                              ناقص
+                                            </span>
+                                            <span className="mt-1 text-[10px] text-amber-600 dark:text-amber-400/80">
+                                              باقی‌مانده: {faMoney(row.remaining)} تومان
+                                            </span>
                                           </span>
                                         ) : meta?.state === "overdue" ? (
                                           <span className={`rounded-lg px-2 py-1 text-xs font-semibold ${STATUS_CLASS.rejected}`}>
@@ -1691,7 +1727,8 @@ export default function DashboardView({
                                             type="button"
                                             onClick={() => {
                                               setPayModal({ loan: loans.find((l) => l.id === row.loanId)!, row });
-                                              setPayAmount(String(row.amount));
+                                              // جلسهٔ ۱۱۷ — پیش‌فرض پرداخت قسط ناقص، باقی‌ماندهٔ خود قسط است نه مبلغ کامل
+                                              setPayAmount(String(row.partial && row.remaining > 0 ? row.remaining : row.amount));
                                               setPayReceipt("");
                                               setPayNote("");
                                               setError("");
