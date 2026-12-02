@@ -10,7 +10,7 @@ import path from "path";
 import seed from "@/data/db.json";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "./supabase";
-import { bankUid, interpretStoredDate, jalaliParts, jalaliToDate, loanRemaining, loanTotals, makeSchedule, normalizeDigits, parseSharePeriod, RECEIPT_MAX_CHARS } from "./bank";
+import { bankUid, interpretStoredDate, jalaliParts, jalaliToDate, loanRemaining, loanTotals, makeSchedule, normalizeDigits, normalizeLoanSchedule, parseSharePeriod, RECEIPT_MAX_CHARS } from "./bank";
 
 export { RECEIPT_MAX_CHARS };
 export type ItemKind = "general" | "haqiqi";
@@ -2027,6 +2027,58 @@ export type BankLoanPatch = {
   scheduleMode?: "auto" | "manual";
   manualText?: string;
 };
+
+/**
+ * جلسهٔ ۱۱۵ — نرمال‌سازی دسته‌ای سررسیدهای شمسی همهٔ وام‌ها (به درخواست کاربر:
+ * «تاریخ سررسیدهای دقیق بر اساس تقویم شمسی باشد روز مشخصی از ماه»). وام‌های قدیمی
+ * با گامِ میلادیِ قبلی ساخته شده بودند و روز سررسیدشان هر ماه یک تا دو روز جلو
+ * می‌رفت (۹ مهر → ۱۰ آبان → ۱۱ دی). این تابع برای هر وام غیرلغوشده فقط روزِ قسط‌های
+ * پرداخت‌نشده را روی روزِ لنگر شمسی وام (روزِ قسط اول) با normalizeLoanSchedule
+ * می‌گذارد؛ سال/ماه شمسی و مبالغ و شمارهٔ قسط و اقساط پرداخت‌شده دست‌نخورده‌اند.
+ * idempotent است — اجرای دوم صفر تغییر می‌دهد. یک رکورد audit می‌گذارد.
+ */
+export async function normalizeBankLoanSchedules(): Promise<{
+  loansChecked: number;
+  loansChanged: number;
+  installmentsChanged: number;
+  details: {
+    loanId: string;
+    memberName: string;
+    changes: { number: number; from: string; to: string }[];
+  }[];
+}> {
+  const db = await readDb();
+  const details: {
+    loanId: string;
+    memberName: string;
+    changes: { number: number; from: string; to: string }[];
+  }[] = [];
+  let loansChanged = 0;
+  let installmentsChanged = 0;
+  const loansChecked = db.bank.loans.length;
+  for (let i = 0; i < db.bank.loans.length; i++) {
+    const loan = db.bank.loans[i];
+    // لغوشده آینده‌ای ندارد؛ تسویه‌شده همهٔ اقساطش پرداخت‌شده است (طبیعتاً صفر تغییر)
+    if (loan.status === "cancelled") continue;
+    const res = normalizeLoanSchedule(loan);
+    if (!res) continue;
+    db.bank.loans[i] = { ...loan, schedule: res.schedule };
+    loansChanged += 1;
+    installmentsChanged += res.changes.length;
+    details.push({ loanId: loan.id, memberName: loan.memberName, changes: res.changes });
+  }
+  if (loansChanged > 0) {
+    addAudit(
+      db.bank,
+      "ویرایش",
+      "وام",
+      "",
+      `نرمال‌سازی سررسید شمسی: روزِ ${installmentsChanged} قسطِ پرداخت‌نشده در ${loansChanged} وام روی روزِ لنگر شمسی هر وام به‌روز شد (مبالغ و اقساط پرداخت‌شده دست‌نخورده).`,
+    );
+    await writeDb(db);
+  }
+  return { loansChecked, loansChanged, installmentsChanged, details };
+}
 
 export async function updateBankLoan(
   id: string,

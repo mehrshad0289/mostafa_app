@@ -290,13 +290,77 @@ export function makeSchedule(input: {
     throw new Error("تاریخ اولین قسط را شمسی و به شکل ۱۴۰۵/۰۸/۲۷ وارد کنید.");
   }
   first.setHours(12, 0, 0, 0);
+  // جلسهٔ ۱۱۵ — گام ماه شمسی به درخواست کاربر («تاریخ سررسیدهای دقیق بر اساس تقویم
+  // شمسی باشد، روز مشخصی از ماه»): هر قسط همان روزِ ماهِ شمسیِ قسط اول می‌ماند
+  // (۹ آذر → ۹ دی → ۹ بهمن …). گامِ میلادیِ قبلی هر ماه جلو می‌رفت (۹ مهر →
+  // ۱۰ آبان → ۱۱ دی). روزِ بزرگ‌تر از طولِ ماه شمسی (اسفند ۲۹/۳۰ یا ماه‌های
+  // ۳۰روزه) به آخرِ همان ماه محدود می‌شود.
+  const j = jalaliParts(first);
   return amounts.map((amount, i) => {
-    const year = first.getFullYear();
-    const month = first.getMonth() + i;
-    const day = Math.min(first.getDate(), new Date(year, month + 1, 0).getDate());
-    const due = new Date(year, month, day, 12, 0, 0);
+    const monthIndex = j.month - 1 + i;
+    const year = j.year + Math.floor(monthIndex / 12);
+    const month = (monthIndex % 12) + 1;
+    const day = Math.min(j.day, jalaliMonthLength(year, month));
+    const due = jalaliToGregorian(year, month, day);
+    if (!due) {
+      throw new Error("تاریخ اقساط قابل محاسبه نیست؛ تاریخ اولین قسط را بررسی کنید.");
+    }
+    due.setHours(12, 0, 0, 0);
     return { id: bankUid(), number: i + 1, amount, dueAt: due.toISOString() };
   });
+}
+
+/**
+ * جلسهٔ ۱۱۵ — لنگر روزِ شمسیِ جدول اقساط: روزِ ماهِ شمسیِ اولین قسطِ قابل‌خواندن
+ * (همان روزی که هنگام ثبت وام انتخاب شده). برای نرمال‌سازی وام‌های قدیمی که با
+ * گام میلادیِ قبلی ساخته شده‌اند.
+ */
+export function scheduleJalaliAnchor(
+  schedule: Pick<BankLoanInstallment, "dueAt">[],
+): { year: number; month: number; day: number } | null {
+  for (const inst of schedule) {
+    const date = interpretStoredDate(inst.dueAt);
+    if (!date || Number.isNaN(date.getTime())) continue;
+    const p = jalaliParts(date);
+    if (!p.year) continue;
+    return p;
+  }
+  return null;
+}
+
+/**
+ * جلسهٔ ۱۱۵ — نرمال‌سازی روزِ سررسید اقساطِ پرداخت‌نشدهٔ یک وام روی لنگر شمسی‌اش:
+ * سال و ماهِ شمسیِ هر قسط عیناً حفظ می‌شود و فقط روز به روزِ لنگر (با محدودیت طول
+ * ماه) نزدیک می‌شود — یعنی هیچ قسطی از ماهش جابه‌جا نمی‌شود و ترتیب/پرداخت‌ها
+ * دست‌نخورده می‌ماند. اقساط پرداخت‌شده تاریخچه‌اند و هرگز عوض نمی‌شوند. اگر چیزی
+ * برای عوض کردن نباشد null برمی‌گردد (idempotent).
+ */
+export function normalizeLoanSchedule(
+  loan: Pick<BankLoan, "schedule" | "payments">,
+): { schedule: BankLoanInstallment[]; changes: { number: number; from: string; to: string }[] } | null {
+  const anchor = scheduleJalaliAnchor(loan.schedule);
+  if (!anchor) return null;
+  const statuses = installmentStatuses(loan);
+  let changed = false;
+  const changes: { number: number; from: string; to: string }[] = [];
+  const schedule = loan.schedule.map((inst, idx) => {
+    // قسط پرداخت‌شده (کامل یا تا سقف تجمعی) تاریخچه است — دست‌نخورده
+    if (statuses[idx]?.paid) return inst;
+    const date = interpretStoredDate(inst.dueAt);
+    if (!date || Number.isNaN(date.getTime())) return inst;
+    const p = jalaliParts(date);
+    if (!p.year) return inst;
+    const len = jalaliMonthLength(p.year, p.month);
+    const day = Math.min(anchor.day, len);
+    if (day === p.day) return inst;
+    const g = jalaliToGregorian(p.year, p.month, day);
+    if (!g) return inst;
+    g.setHours(12, 0, 0, 0);
+    changed = true;
+    changes.push({ number: inst.number, from: inst.dueAt, to: g.toISOString() });
+    return { ...inst, dueAt: g.toISOString() };
+  });
+  return changed ? { schedule, changes } : null;
 }
 
 // ---------- اعتبار، تعهد و بدهی عضو ----------
