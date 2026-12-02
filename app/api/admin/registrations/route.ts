@@ -34,11 +34,15 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const { user, createdMember } = await reviewRegistration(body.userId, body.action);
+    // جلسهٔ ۱۱۸ — اگر عضوِ هم‌نامِ موجود از قبل بود، حساب به همان وصل می‌شود و رکورد
+    // تکراری ساخته نمی‌شود؛ پیام هم باید همین را بگوید.
+    const { user, createdMember, linkedExisting } = await reviewRegistration(body.userId, body.action);
     const message =
       body.action === "approve"
         ? createdMember
-          ? `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود؛ رکورد عضو «${createdMember.name}» به فهرست اعضا اضافه شد.`
+          ? linkedExisting
+            ? `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود؛ به عضوِ موجود «${createdMember.name}» وصل شد و رکورد تکراری ساخته نشد.`
+            : `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود؛ رکورد عضو «${createdMember.name}» به فهرست اعضا اضافه شد.`
           : `ثبت‌نام «${user.fullName || user.username}» تأیید شد — حساب فعال است و می‌تواند وارد شود.`
         : `درخواست ثبت‌نام «${user.fullName || user.username}» رد شد.`;
     const { pending, reviewed } = await listRegistrations();

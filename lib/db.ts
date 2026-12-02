@@ -2760,6 +2760,11 @@ function assertNewPassword(password: string): string {
  * سهم اولیه ۱ است؛ جنسیت از genderHint یا فیلد جنسیتِ فرم ثبت‌نام (جلسهٔ ۹۳، در
  * درخواست ثبت‌نام ذخیره می‌شود) گرفته می‌شود و در نهایت «مرد»؛ ادمین می‌تواند در
  * وصل باشد، کاری نمی‌کند (null برمی‌گرداند).
+ *
+ * جلسهٔ ۱۱۸ (هشدار کاربر: «کاربر تکراری درست نکن») — پیش از ساخت رکورد تازه، اگر
+ * عضوی با همین نام از قبل در بانک هست و به کاربرِ عضوِ فعالِ دیگری وصل نیست، کاربر
+ * به همان عضوِ موجود وصل می‌شود و رکورد تکراری ساخته نمی‌شود (برگشتِ
+ * { member, created: false }). وگرنه همان رفتار پیشین: رکورد تازه با سهم اولیه ۱.
  */
 function ensureMemberRecordForUser(
   db: Database,
@@ -2767,12 +2772,38 @@ function ensureMemberRecordForUser(
   source: string,
   /** جلسهٔ ۹۳ — جنسیتِ صریح (از فرم ثبت‌نام/ساخت کاربر)؛ در نبودش از درخواست ثبت‌نام خوانده می‌شود */
   genderHint?: "male" | "female",
-): BankMember | null {
+): { member: BankMember; created: boolean } | null {
   if (user.role !== "member" || !user.active) return null;
   const linked = user.memberId
     ? db.bank.members.find((m) => m.id === user.memberId)
     : undefined;
   if (linked) return null;
+  // جلسهٔ ۱۱۸ — هم‌نام‌یابی: عضوِ موجودِ هم‌نامِ آزاد (بدون اکانتِ عضوِ فعالِ دیگر)
+  // فقط وقتی انتخاب می‌شود که دقیقاً یک نامزد باشد؛ در ابهام (چند نامزد) رکورد تازه
+  // ساخته می‌شود تا اشتباهاً دو نفر به یک رکورد وصل نشوند.
+  const fullName = user.fullName.trim();
+  if (fullName) {
+    const taken = new Set(
+      db.users
+        .filter((u) => u.id !== user.id && u.role === "member" && u.active && u.memberId)
+        .map((u) => u.memberId),
+    );
+    const matches = db.bank.members.filter(
+      (m) => m.name.trim() === fullName && !taken.has(m.id),
+    );
+    if (matches.length === 1) {
+      const existing = matches[0];
+      user.memberId = existing.id;
+      addAudit(
+        db.bank,
+        "ثبت",
+        "عضو",
+        existing.id,
+        `کاربر «${user.username}» به عضوِ موجود «${existing.name}» وصل شد (${source})؛ از ساخته‌شدن رکورد تکراری جلوگیری شد.`,
+      );
+      return { member: existing, created: false };
+    }
+  }
   const gender =
     genderHint ?? db.bank.settings.registrationRequests?.[user.id]?.gender ?? "male";
   const member: BankMember = {
@@ -2799,7 +2830,7 @@ function ensureMemberRecordForUser(
     `عضو «${member.name}» از ${source} ساخته و به کاربر «${user.username}» وصل شد.`,
   );
   user.memberId = member.id;
-  return member;
+  return { member, created: true };
 }
 
 export async function listUsers(): Promise<User[]> {
@@ -2852,6 +2883,8 @@ export async function createUser(input: {
       ensureMemberRecordForUser(db, user, "ساخت کاربر توسط ادمین", genderHint);
     }
   }
+  // (جلسهٔ ۱۱۸ — در صورت هم‌نام‌بودن با عضوِ موجود، ensureMemberRecordForUser خودش
+  // کاربر را به همان وصل می‌کند و رکورد تکراری ساخته نمی‌شود.)
   db.users.push(user);
   await writeDb(db);
   return user;
@@ -2994,7 +3027,7 @@ export async function listRegistrations(): Promise<{
 export async function reviewRegistration(
   userId: string,
   action: "approve" | "reject",
-): Promise<{ user: User; createdMember: BankMember | null }> {
+): Promise<{ user: User; createdMember: BankMember | null; linkedExisting: boolean }> {
   const db = await readDb();
   const user = db.users.find((u) => u.id === userId);
   if (!user) throw new Error("کاربر پیدا نشد.");
@@ -3014,18 +3047,26 @@ export async function reviewRegistration(
   // جلسهٔ ۹۲ (درخواست کاربر) — تایید ثبت‌نام یعنی عضو شدن: رکورد عضو بانک برای
   // کاربر تأییدشده خودکار ساخته و با memberId وصل می‌شود تا هم در بخش «اعضا» دیده
   // شود هم پنل خودِ عضو (که رکوردش را با memberId می‌بیند) خالی نماند.
-  const createdMember =
+  const ensured =
     action === "approve" ? ensureMemberRecordForUser(db, user, "تایید ثبت‌نام عمومی", state.gender) : null;
   user.updatedAt = now;
   await writeDb(db);
-  return { user, createdMember };
+  return {
+    user,
+    createdMember: ensured?.member ?? null,
+    // جلسهٔ ۱۱۸ — اگر به عضوِ موجود وصل شد رکورد تازه‌ای ساخته نشده؛ پیام ادمین هم
+    // باید همین را بگوید.
+    linkedExisting: ensured ? !ensured.created : false,
+  };
 }
 
 /**
  * جلسهٔ ۹۲ — ترمیم ساختاری داده‌های قدیمی: برای همهٔ کاربرانِ عضوِ فعالِ بدون رکورد
  * عضو معتبر، رکورد عضو بانک ساخته و وصل می‌شود تا شمارش «اعضا» با کاربرانِ عضو یکی
- * شود و پنل عضو هم رکورد خودش را ببیند. Idempotent است و فقط وقتی چیزی ساخته شود
- * می‌نویسد؛ توسط GETهای ادمین (مدیریت کاربران و خانه) صدا زده می‌شود.
+ * شود و پنل عضو هم رکورد خودش را ببیند. جلسهٔ ۱۱۸ — اگر عضوِ هم‌نامِ آزاد از قبل
+ * باشد به همان وصل می‌شود و رکورد تکراری ساخته نمی‌شود. Idempotent است و فقط وقتی
+ * چیزی ساخته یا وصل شود می‌نویسد؛ توسط GETهای ادمین (مدیریت کاربران و خانه) صدا
+ * زده می‌شود.
  */
 export async function ensureBankMemberRecords(): Promise<number> {
   const db = await readDb();
